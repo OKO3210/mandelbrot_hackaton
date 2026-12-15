@@ -56,7 +56,13 @@ FROM produit P LEFT JOIN accord_fournisseur ACF ON P.fournisseur = ACF.fournisse
 WHERE ACF.accord_actif = 1
 """
 
+# 5. Compta : total des ventes par client
+query_compta_ventes = """
+SELECT *
+FROM ecriture_compta
+"""
+
 
 if __name__ == "__main__":
-    print("Produits par fréquence :")
-    print(execute_query(query_ligne_devis))
+    print("Ventes par client (compta) :")
+    print(execute_query(query_compta_ventes))
