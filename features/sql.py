@@ -33,7 +33,17 @@ query = """
 SELECT * FROM produit
 """
 
-# 2. Prix d'achat remisé 
+# 2. Test devis
+query_devis = """
+SELECT * FROM devis LIMIT 5
+"""
+
+# 3. Test ligne_devis
+query_ligne_devis = """
+SELECT * FROM ligne_devis
+"""
+
+# 4. Prix d'achat remisé
 
 query_prix_achat_remise = """
 SELECT P.ref_produit as Produit,
@@ -48,4 +58,5 @@ WHERE ACF.accord_actif = 1
 
 
 if __name__ == "__main__":
-    print(execute_query(query_prix_achat_remise))
+    print("Produits par fréquence :")
+    print(execute_query(query_ligne_devis))
