@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+data/clean/*.csv
+data/clean/*.db
+data/clean/*.xlsx
