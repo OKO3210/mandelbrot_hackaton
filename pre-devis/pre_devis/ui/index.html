@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pré-devis · Ateliers Michel</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172e28; background: #f4f3ec; }
+    * { box-sizing: border-box; }
+    main { max-width: 62rem; margin: 3rem auto; padding: 0 1.25rem 3rem; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); margin: .25rem 0 1.5rem; }
+    h2 { margin-top: 0; font-size: 1.2rem; }
+    .panel, fieldset { border: 1px solid #d5dad0; border-radius: .75rem; background: #fff; padding: 1rem; margin: 0 0 1rem; min-width: 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: .75rem; }
+    label { display: block; font-weight: 600; }
+    [hidden] { display: none; }
+    .check { font-weight: 400; margin: .45rem 0; }
+    textarea, input:not([type=checkbox]), select { width: 100%; margin-top: .3rem; padding: .55rem; background: #fff; border: 1px solid #aeb9af; border-radius: .35rem; font: inherit; }
+    textarea { min-height: 7rem; resize: vertical; }
+    button { padding: .65rem .85rem; border: 1px solid #234f40; border-radius: .35rem; color: #fff; background: #234f40; font: inherit; cursor: pointer; }
+    button.secondary { color: #234f40; background: #fff; }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 2px solid #b3552b; outline-offset: 2px; }
+    #status { color: #71320e; }
+    .total { font-weight: 700; }
+    .decision-tva { display: block; margin-top: .5rem; padding: .65rem; border-radius: .35rem; font-size: .9rem; }
+    .decision-tva[hidden] { display: none; }
+    .decision-tva[data-situation="proposee"] { background: #e4f1e8; color: #193e2b; }
+    .decision-tva[data-situation="manquante"] { background: #fbefdd; color: #71320e; }
+    .decision-tva strong { display: block; }
+    .details-tva summary { cursor: pointer; font-weight: 600; }
+    .details-tva[open] summary { margin-bottom: .35rem; }
+    .action-tva { margin: .5rem 0 0; }
+    input[aria-invalid="true"], select[aria-invalid="true"] { border-color: #b42318; background: #fff8f7; }
+    .required-hint { display: block; margin-top: .35rem; color: #96251c; font-size: .85rem; font-weight: 500; }
+    .required-hint[hidden] { display: none; }
+    .approval-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+    .verification-card { display: flex; align-items: flex-start; gap: .75rem; min-height: 3.75rem; margin-bottom: .55rem; padding: .8rem; border: 1px solid #9db5a8; border-radius: .6rem; background: #f5f8f5; cursor: pointer; }
+    .verification-card:has(input:checked) { background: #e4f1e8; border-color: #34745a; }
+    .verification-card:has(input:disabled) { cursor: default; }
+    .verification-card input { width: 1.4rem; height: 1.4rem; margin: .1rem 0 0; flex: none; accent-color: #17653f; }
+    .verification-card small { display: block; margin-top: .2rem; font-weight: 400; color: #3a5549; }
+    #approve { width: 100%; min-height: 3.75rem; padding: .85rem 1rem; font-weight: 700; background: #17653f; border-color: #17653f; }
+    #approve:disabled { opacity: 1; background: #e2e8e2; color: #3a5549; border-color: #c3d0c7; }
+    #approval-status { margin: .55rem 0 0; color: #3a5549; font-size: .9rem; }
+    @media (max-width: 42rem) { .approval-layout { grid-template-columns: 1fr; gap: .55rem; } }
+  </style>
+  <script defer src="/ui/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>Ateliers Michel</div>
+      <h1>Pré-devis</h1>
+    </header>
+    <section class="panel">
+      <label for="note">Note de chantier fictive</label>
+      <textarea id="note" maxlength="4000" placeholder="Colle les notes du chantier."></textarea>
+      <div class="actions">
+        <button id="extract">Extraire les ouvrages</button>
+        <button id="demo" class="secondary">Charger l’exemple Gaudin</button>
+        <button id="demo-tva" class="secondary">Tester une note sans référence</button>
+      </div>
+    </section>
+    <p id="status" role="status"></p>
+    <section class="panel">
+      <h2>Ouvrages à confirmer</h2>
+      <div id="context"></div>
+      <div class="grid">
+        <label for="annee-achevement">Année d’achèvement du bâtiment
+          <input id="annee-achevement" type="number" min="1000" max="9999">
+        </label>
+        <label for="date-achevement">Date exacte si connue
+          <input id="date-achevement" type="date">
+        </label>
+      </div>
+      <div id="lines"></div>
+      <div class="actions">
+        <button id="add" class="secondary">Ajouter un ouvrage</button>
+        <button id="price" disabled>Calculer</button>
+      </div>
+    </section>
+    <section class="panel" id="result" aria-live="polite" hidden></section>
+    <section class="panel" id="approval" aria-labelledby="approval-title" hidden>
+      <h2 id="approval-title">Validation du pré-devis</h2>
+      <div class="approval-layout">
+        <div id="confirmations"></div>
+        <div>
+          <button id="approve" aria-describedby="approval-status" disabled>Valider le pré-devis</button>
+          <p id="approval-status" role="status"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
