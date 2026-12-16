@@ -2,7 +2,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -11,6 +12,7 @@ from .calcul import PreDevis, calculer
 from .extraction import Extraction, ExtractionIndisponible, extraire, rapprocher_catalogue
 from .referentiel import charger
 from .tva import code_regle_produit
+from .transcription import MAX_AUDIO_BYTES, transcrire
 
 
 DOSSIER = Path(__file__).resolve().parent
@@ -77,3 +79,23 @@ def chiffrage(demande: PreDevis) -> dict:
         return calculer(demande, PRODUITS, REGLES)
     except ValueError as erreur:
         raise HTTPException(422, str(erreur)) from erreur
+
+
+@app.post("/api/pre-devis/transcription")
+async def transcription(request: Request):
+    if not request.headers.get("content-type", "").startswith("audio/"):
+        raise HTTPException(415, "Format audio non reconnu.")
+    audio = bytearray()
+    async for chunk in request.stream():
+        if len(audio) + len(chunk) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "Enregistrement trop volumineux.")
+        audio.extend(chunk)
+    if not audio:
+        raise HTTPException(422, "Enregistrement vide.")
+    try:
+        texte = await run_in_threadpool(transcrire, bytes(audio))
+    except ImportError as exc:
+        raise HTTPException(503, "Whisper est indisponible sur le serveur.") from exc
+    except Exception as exc:
+        raise HTTPException(503, "La transcription audio a échoué.") from exc
+    return {"texte": texte}

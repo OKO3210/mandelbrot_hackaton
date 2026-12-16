@@ -7,6 +7,9 @@ let revision = 0;
 let busy = false;
 let estimation = null;
 let hintNumber = 0;
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dictation = null;
+let dictationStopping = false;
 
 function node(tag, label, parent) {
   const element = document.createElement(tag);
@@ -16,9 +19,13 @@ function node(tag, label, parent) {
 }
 
 function buttons() {
-  byId("demo").disabled = busy;
-  byId("demo-tva").disabled = busy;
-  byId("extract").disabled = busy;
+  const takingNotes = dictation !== null;
+  byId("demo").disabled = busy || takingNotes;
+  byId("demo-tva").disabled = busy || takingNotes;
+  byId("extract").disabled = busy || takingNotes;
+  byId("dictate").disabled = !SpeechRecognition || dictationStopping || (busy && !takingNotes);
+  byId("dictate").setAttribute("aria-pressed", String(takingNotes));
+  byId("dictate-label").textContent = takingNotes ? "Arrêter la dictée" : "Dicter";
   byId("add").disabled = busy || byId("lines").children.length >= 30;
   byId("price").disabled = busy || !byId("lines").children.length;
   const confirmees = [...verifications.values()].filter(({ confirmation }) => confirmation.checked).length;
@@ -125,6 +132,16 @@ function choice(parent, label, name, selection, choices) {
   return control;
 }
 
+function readDimensionsCm(text) {
+  const match = (text ?? "").trim().match(
+    /^(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\s*(?:[x×]|par)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?$/i,
+  );
+  if (!match) return [];
+  const [, width, widthUnit, height, heightUnit] = match;
+  const toCm = (value, unit) => Number(value.replace(",", ".")) * ({ mm: 0.1, cm: 1, m: 100 }[unit.toLowerCase()]);
+  return [toCm(width, widthUnit || heightUnit || "cm"), toCm(height, heightUnit || widthUnit || "cm")];
+}
+
 function addLine(line = {}) {
   const row = node("fieldset", "", byId("lines"));
   row.dataset.dimensionsDemandees = line.dimensions ?? "";
@@ -144,6 +161,17 @@ function addLine(line = {}) {
   quantity.min = "1";
   quantity.max = "999";
   quantity.value = line.quantite ?? "";
+  const [initialWidth, initialHeight] = readDimensionsCm(line.dimensions);
+  const width = field(grid, "Largeur relevée (cm)", "input", "largeur_cm");
+  const height = field(grid, "Hauteur relevée (cm)", "input", "hauteur_cm");
+  for (const [control, initial] of [[width, initialWidth], [height, initialHeight]]) {
+    control.type = "number";
+    control.step = "any";
+    control.min = "0";
+    control.value = initial ?? "";
+  }
+  const dimensionStatus = node("p", "", row);
+  dimensionStatus.setAttribute("role", "status");
   const category = field(grid, "Catégorie", "select", "categorie");
   option(category, "", "Toutes les catégories");
   const categories = [...new Set(catalog.produits.map((item) => item.categorie))];
@@ -155,8 +183,18 @@ function addLine(line = {}) {
   const showProducts = (reference = "") => {
     product.replaceChildren();
     option(product, "", "Choisir une référence");
-    for (const item of catalog.produits) {
-      if (category.value && item.categorie !== category.value) continue;
+    const products = catalog.produits.filter((item) => !category.value || item.categorie === category.value);
+    const matches = (item) => {
+      const [w, h] = readDimensionsCm(item.dimensions);
+      return w === Number(width.value) && h === Number(height.value);
+    };
+    const exact = Number(width.value) > 0 && Number(height.value) > 0 ? products.filter(matches) : [];
+    dimensionStatus.textContent = exact.length
+      ? "Les références aux dimensions relevées sont affichées en premier."
+      : Number(width.value) > 0 && Number(height.value) > 0
+        ? "Aucune référence aux dimensions exactes dans cette sélection."
+        : "";
+    for (const item of [...exact, ...products.filter((item) => !exact.includes(item))]) {
       option(product, item.reference, `${item.reference} · ${item.designation} · ${item.dimensions}`);
     }
     product.value = reference;
@@ -191,7 +229,7 @@ function addLine(line = {}) {
     recap.textContent = [
       description.value.trim() || "Nouvel ouvrage",
       selected ? `${selected.reference} · ${selected.dimensions}` : "Référence à choisir",
-      line.dimensions && `Cotes relevées ${line.dimensions}`,
+      row.dataset.dimensionsDemandees && `Cotes relevées ${row.dataset.dimensionsDemandees}`,
     ].filter(Boolean).join(" · ");
   };
   description.addEventListener("input", showSummary);
@@ -210,6 +248,15 @@ function addLine(line = {}) {
     checkFields(row);
     clearPrice();
   };
+  for (const control of [width, height]) {
+    control.addEventListener("input", () => {
+      row.dataset.dimensionsDemandees = Number(width.value) > 0 && Number(height.value) > 0
+        ? `${width.value} × ${height.value} cm`
+        : "";
+      showProducts();
+      resetConfirmation();
+    });
+  }
   product.addEventListener("change", resetConfirmation);
   category.addEventListener("change", () => {
     showProducts();
@@ -372,6 +419,199 @@ async function showExample(cas, titre) {
   await price();
 }
 
+async function recordDictation() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const release = () => stream.getTracks().forEach((track) => track.stop());
+  try {
+    const recorder = new MediaRecorder(stream);
+    const chunks = [];
+    const audio = new Promise((resolve) => {
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        release();
+        resolve(new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || "audio/webm" }));
+      };
+      recorder.onerror = () => {
+        release();
+        resolve(null);
+      };
+    });
+    recorder.start();
+    return {
+      async stop() {
+        if (recorder.state !== "inactive") recorder.stop();
+        return audio;
+      },
+      release,
+    };
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+async function refineDictation(recording) {
+  const audio = await recording.stop();
+  if (!audio?.size) return "";
+  const response = await fetch("/api/pre-devis/transcription", {
+    method: "POST",
+    body: audio,
+    signal: AbortSignal.timeout(90_000),
+  });
+  if (!response.ok) throw new Error("Transcription indisponible");
+  return (await response.json()).texte.trim();
+}
+
+function setupDictation() {
+  const status = byId("dictation-status");
+  const note = byId("note");
+  if (!SpeechRecognition) {
+    status.textContent = "La dictée est indisponible dans ce navigateur. Tu peux écrire ou coller tes notes.";
+    return;
+  }
+
+  const errors = {
+    "not-allowed": "Autorise l’accès au micro dans le navigateur, puis réessaie.",
+    "service-not-allowed": "Le navigateur bloque la dictée. Tu peux écrire ou coller tes notes.",
+    "audio-capture": "Micro indisponible. Vérifie le micro sélectionné.",
+    "no-speech": "Aucune parole détectée. Tu peux relancer la dictée.",
+    "network": "Le service de dictée est inaccessible. Vérifie ta connexion.",
+  };
+
+  byId("dictate").addEventListener("click", async () => {
+    if (dictation) {
+      dictationStopping = true;
+      buttons();
+      status.textContent = "Fin de la dictée…";
+      dictation.stop();
+      return;
+    }
+
+    if (note.value.length >= note.maxLength) {
+      status.textContent = "La note a atteint 4 000 caractères.";
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = "fr-FR";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    const initialNote = note.value;
+    const finalSegments = new Map();
+    note.readOnly = true;
+    let outcome = "";
+    let recording;
+    let recordingTimer;
+    let pageClosing = false;
+    const stopOnPageHide = () => {
+      pageClosing = true;
+      recording?.release();
+      recognition.abort();
+    };
+    window.addEventListener("pagehide", stopOnPageHide, { once: true });
+    recognition.onstart = () => {
+      if (!dictationStopping) status.textContent = "Le micro est à l’écoute.";
+    };
+    recognition.onresult = (event) => {
+      const interim = [];
+      for (let i = 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        const transcript = result[0].transcript.trim();
+        if (!transcript) continue;
+        if (result.isFinal) finalSegments.set(i, transcript);
+        else interim.push(transcript);
+      }
+      const separator = initialNote && !/\s$/.test(initialNote) ? " " : "";
+      const finalized = [...finalSegments.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => text);
+      const confirmedText = initialNote + (finalized.length ? separator + finalized.join(" ") : "");
+      const preview = interim.length ? (confirmedText && !/\s$/.test(confirmedText) ? " " : "") + interim.join(" ") : "";
+      if (confirmedText.length > note.maxLength) {
+        outcome = "La dictée dépasse la limite de 4 000 caractères.";
+        dictationStopping = true;
+        buttons();
+        recognition.stop();
+      } else {
+        note.value = (confirmedText + preview).slice(0, note.maxLength);
+        note.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    recognition.onerror = (event) => {
+      outcome = errors[event.error] || "La dictée a été interrompue. Tu peux réessayer.";
+      status.textContent = outcome;
+    };
+    recognition.onend = async () => {
+      clearTimeout(recordingTimer);
+      window.removeEventListener("pagehide", stopOnPageHide);
+      const separator = initialNote && !/\s$/.test(initialNote) ? " " : "";
+      const finalized = [...finalSegments.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => text);
+      let transcript = finalized.join(" ");
+      if (recording && !pageClosing) {
+        dictationStopping = true;
+        buttons();
+        status.textContent = "Whisper affine la transcription…";
+        try {
+          const refined = await refineDictation(recording);
+          if (refined) {
+            transcript = refined;
+            outcome = "";
+          } else {
+            outcome = "Whisper n’a pas reconnu de parole. Relis le texte affiché.";
+          }
+        } catch {
+          outcome = "Whisper est indisponible. Relis la transcription du navigateur.";
+        }
+      }
+      const result = initialNote + (transcript ? separator + transcript : "");
+      if (result.length > note.maxLength) outcome = "La transcription a été limitée à 4 000 caractères.";
+      note.value = result.slice(0, note.maxLength);
+      note.readOnly = false;
+      dictation = null;
+      dictationStopping = false;
+      note.dispatchEvent(new Event("input", { bubbles: true }));
+      status.textContent = outcome || (transcript
+        ? "Dictée terminée. Relis tes notes avant de lancer l’extraction."
+        : "Aucune parole transcrite. Tu peux relancer la dictée.");
+      buttons();
+    };
+
+    dictation = recognition;
+    dictationStopping = true;
+    buttons();
+    status.textContent = "Activation du micro…";
+    if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
+      try {
+        recording = await recordDictation();
+      } catch {
+        // La dictée du navigateur peut fonctionner indépendamment de l’enregistrement.
+      }
+    }
+    if (pageClosing) {
+      recording?.release();
+      return;
+    }
+    dictationStopping = false;
+    buttons();
+    try {
+      recognition.start();
+      if (recording) {
+        recordingTimer = setTimeout(() => {
+          if (!dictationStopping) byId("dictate").click();
+        }, 90_000);
+      }
+    } catch {
+      recording?.stop();
+      window.removeEventListener("pagehide", stopOnPageHide);
+      note.readOnly = false;
+      dictation = null;
+      buttons();
+      status.textContent = "Impossible d’activer la dictée. Tu peux réessayer.";
+    }
+  });
+}
+
+setupDictation();
 run(async () => {
   Object.assign(catalog, await request("/api/referentiel"));
   byId("demo").addEventListener("click", () => run(() => showExample("gaudin", "Exemple Gaudin · extraction préparée.")));
