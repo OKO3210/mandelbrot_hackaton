@@ -26,7 +26,7 @@ def montant(texte):
 def texte_ocr(fichier):
     resultat = subprocess.run(
         ["tesseract", str(fichier), "stdout", "-l", "eng", "--psm", "6", "tsv"],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, check=True, timeout=30,
     )
     lignes = {}
     for ligne in csv.DictReader(resultat.stdout.splitlines(), delimiter="\t"):
@@ -186,7 +186,7 @@ def exporter(dossier, sortie, base=None):
             continue
         try:
             facture, lignes = lire_facture(fichier)
-        except (subprocess.CalledProcessError, OSError, ValueError) as erreur:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError) as erreur:
             print(f"OCR impossible pour {fichier.name} : {erreur}")
             continue
         factures.append(facture)

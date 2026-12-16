@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factures fournisseurs</title>
+<style>
+*{box-sizing:border-box}body{font:16px system-ui;background:#f1f3f1;color:#19352b;margin:0}main{max-width:950px;margin:32px auto;padding:16px}section{background:white;border:1px solid #d5ded8;border-radius:14px;padding:22px;margin:18px 0}h1,h2{margin-top:0}#zone{border:2px dashed #56836d;padding:32px;text-align:center;border-radius:12px;cursor:pointer}#zone.over{background:#dceee2}button,.pick{background:#216148;color:white;padding:11px 16px;border:0;border-radius:8px;cursor:pointer;font:inherit}button:disabled{opacity:.5;cursor:default}input{width:100%;padding:9px;border:1px solid #aebfb4;border-radius:6px;font:inherit}label{display:block;font-size:14px} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px} .line{border-top:1px solid #ddd;padding:12px 0}#message{white-space:pre-wrap}img{max-width:100%;max-height:450px}small{color:#52665a} [hidden]{display:none!important}
+</style>
+<main>
+<h1>Factures fournisseurs</h1>
+<section>
+<h2>Ajouter une facture</h2>
+<div id="zone" tabindex="0" role="button">Glisse ton scan ici ou clique pour choisir<br><small>JPG ou PNG · 10 Mo maximum</small></div>
+<input id="file" type="file" accept="image/jpeg,image/png" hidden>
+<p id="message" role="status"></p>
+</section>
+<section id="review" hidden>
+<h2>Vérifier la facture</h2>
+<p>Compare les champs avec le scan, puis corrige-les avant de valider.</p>
+<details><summary>Afficher le scan</summary><img id="scan" alt="Scan de la facture"></details>
+<form id="form">
+<div class="grid" id="fields"></div>
+<h3>Lignes de produits</h3>
+<div id="lines"></div>
+<button type="button" id="add">Ajouter une ligne</button>
+<p><label><input id="confirm" type="checkbox" style="width:auto" required> J’ai vérifié les données sur le scan.</label></p>
+<button id="save">Valider et enregistrer</button>
+</form>
+</section>
+<section><h2>Factures enregistrées</h2><button id="refresh">Actualiser</button><ul id="list"></ul></section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+let depot = null;
+const message = text => el('message').textContent = text;
+function field(parent, key, label, value, type='text') {
+  const wrapper = document.createElement('label');
+  wrapper.textContent = label;
+  const input = document.createElement('input');
+  input.name = key; input.type = type; input.required = true;
+  if(type === 'number'){input.min = key === 'quantite' ? '1' : '0'; input.step = key === 'quantite' ? '1' : '0.01';}
+  input.value = value ?? ''; wrapper.append(input); parent.append(wrapper);
+}
+function line(data={}) {
+  const row = document.createElement('div'); row.className='line grid';
+  field(row,'reference_originale','Référence',data.reference_originale);
+  field(row,'designation','Désignation',data.designation);
+  field(row,'quantite','Quantité',data.quantite ?? data.quantite_proposee,'number');
+  field(row,'prix_unitaire_ht','Prix unitaire HT',data.prix_unitaire_ht,'number');
+  const remove=document.createElement('button'); remove.type='button'; remove.textContent='Retirer';
+  remove.onclick=()=>row.remove(); row.append(remove); el('lines').append(row);
+}
+async function request(url, options) {
+  const response = await fetch(url,options);
+  const data = await response.json();
+  if(!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+  return data;
+}
+async function upload(file) {
+  if(!file) return;
+  if(!['image/jpeg','image/png'].includes(file.type) || file.size > 10485760){message('Choisis un JPG ou PNG de moins de 10 Mo.'); return;}
+  el('zone').inert=true; el('review').hidden=true; depot=null; message('Lecture du scan en cours…');
+  try {
+    const data=await request('/api/factures/depots',{method:'POST',headers:{'Content-Type':file.type},body:file});
+    depot=data.id; const f=data.facture;
+    el('fields').replaceChildren(); el('lines').replaceChildren(); el('confirm').checked=false;
+    for(const [key,label,type] of [
+      ['fournisseur','Fournisseur'],['numero','Numéro'],['date','Date','date'],
+      ['total_ht','Total HT','number'],['taux_tva','TVA (%)','number'],
+      ['montant_tva','Montant TVA','number'],['total_ttc','Total TTC','number']
+    ]) field(el('fields'),key,label,f[key],type);
+    for(const item of data.lignes) line(item);
+    if(!data.lignes.length) line();
+    el('scan').src='/api/factures/depots/'+depot+'/scan';
+    el('review').hidden=false; message(f.anomalies || 'Scan lu. Vérifie les informations.');
+  } catch(error){message(error.message);}
+  finally{el('zone').inert=false; el('file').value='';}
+}
+el('zone').onclick=()=>el('file').click();
+el('zone').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('file').click();}};
+el('file').onchange=()=>upload(el('file').files[0]);
+el('zone').ondragover=e=>{e.preventDefault();el('zone').classList.add('over');};
+el('zone').ondragleave=()=>el('zone').classList.remove('over');
+el('zone').ondrop=e=>{e.preventDefault();el('zone').classList.remove('over');upload(e.dataTransfer.files[0]);};
+el('add').onclick=()=>line();
+async function refresh(){
+  try{
+    const rows=await request('/api/factures');
+    el('list').replaceChildren();
+    for(const row of rows){const item=document.createElement('li');item.textContent=row.fournisseur+' · '+row.numero+' · '+(row.total_ttc_centimes/100).toFixed(2)+' € TTC';el('list').append(item);}
+    if(!rows.length){const item=document.createElement('li');item.textContent='Aucune facture enregistrée.';el('list').append(item);}
+  }catch(error){message(error.message);}
+}
+el('refresh').onclick=refresh;
+el('form').onsubmit=async e=>{
+  e.preventDefault(); if(!depot)return;
+  const data=Object.fromEntries(new FormData(el('form')));
+  data.lignes=[...el('lines').children].map(row=>Object.fromEntries([...row.querySelectorAll('input')].map(input=>[input.name,input.name==='quantite'?Number(input.value):input.value])));
+  el('save').disabled=true;
+  try{
+    await request('/api/factures/depots/'+depot+'/validation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    el('review').hidden=true;depot=null;message('Facture enregistrée.');await refresh();
+  }catch(error){message(error.message);}
+  finally{el('save').disabled=false;}
+};
+refresh();
+</script>
+</html>
