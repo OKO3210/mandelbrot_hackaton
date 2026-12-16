@@ -1,8 +1,9 @@
-"""Extrait les factures fournisseurs scannées vers deux tableaux CSV liés."""
+"""Extrait les factures fournisseurs vers deux CSV et deux tables SQLite."""
 
 import argparse
 import csv
 import re
+import sqlite3
 import subprocess
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -11,7 +12,6 @@ from pathlib import Path
 
 CENTIME = Decimal("0.01")
 MONTANT = r"([\d\s.,]+)"
-LIGNE = re.compile(r"^\s*(.*?)\s{2,}(.*?)\s+(\d+)\s+([\d.,]+)\s*$")
 ENTETE = re.compile(r"d[ée]signation.*?PU", re.I)
 
 
@@ -70,8 +70,11 @@ def lire_facture(fichier):
         ref = " ".join(mot for x, mot in mots if x < debut_designation - 12 and mot != "_")
         centre = [(x, mot) for x, mot in mots if debut_designation - 12 <= x < debut_prix]
         prix = [mot for x, mot in mots if x >= debut_prix - 8]
-        if not ref or not centre or not prix or montant(prix[0]) is None:
+        if not ref or not centre:
             continue
+        pu = montant(prix[0]) if prix else None
+        if pu is None:
+            alertes.append(f"Prix unitaire illisible : {ligne}")
         quantites = [(x, mot) for x, mot in centre if re.fullmatch(r"\d+", mot) and x >= debut_prix - 100]
         if not quantites:
             alertes.append(f"Quantité illisible : {ligne}")
@@ -80,15 +83,17 @@ def lire_facture(fichier):
         else:
             qx, qtexte = quantites[-1]
         designation = " ".join(mot.lstrip("_") for x, mot in centre if x < qx).strip()
-        pu = montant(prix[0])
+        designation = designation.replace("Fenétre", "Fenêtre").replace("fenétre", "fenêtre")
         if not designation:
             alertes.append(f"Désignation illisible : {ligne}")
             continue
         quantite = int(qtexte) if qtexte else None
-        produits.append({"id_facture": identifiant, "reference_originale": ref,
+        produits.append({"id_facture": identifiant, "num_facture": numero.group(1) if numero else None,
+                         "reference_originale": ref,
                          "reference_normalisee": re.sub(r"[^A-Z0-9]", "", ref.upper()),
                          "designation": designation, "quantite": quantite,
-                         "prix_unitaire_ht": str(pu), "montant_ht_calcule": str(pu * quantite) if quantite is not None else ""})
+                         "quantite_proposee": None, "prix_unitaire_ht": str(pu) if pu is not None else None,
+                         "montant_ht_calcule": str(pu * quantite) if pu is not None and quantite is not None else None})
     ht = montant(total_ht.group(1)) if total_ht else None
     tva = montant(taxe.group(2)) if taxe else None
     total = montant(ttc.group(1)) if ttc else None
@@ -96,40 +101,84 @@ def lire_facture(fichier):
     lignes_sans_quantite = [p for p in produits if p["quantite"] is None]
     if ht is not None and len(lignes_sans_quantite) == 1:
         produit = lignes_sans_quantite[0]
-        prix_unitaire = Decimal(produit["prix_unitaire_ht"])
+        prix_unitaire = Decimal(produit["prix_unitaire_ht"]) if produit["prix_unitaire_ht"] else Decimal("0")
         reste = ht - somme
         if prix_unitaire > 0 and reste > 0:
             quantite_deduite = reste / prix_unitaire
             if quantite_deduite == int(quantite_deduite) and 1 <= quantite_deduite <= 999:
-                produit["quantite"] = int(quantite_deduite)
-                produit["montant_ht_calcule"] = str(reste)
-                somme += reste
-                alertes = [a for a in alertes if not a.startswith("Quantité illisible :")]
+                produit["quantite_proposee"] = int(quantite_deduite)
                 alertes.append(
-                    f"Quantité {produit['quantite']} déduite du total HT pour "
+                    f"Quantité {produit['quantite_proposee']} proposée par le total HT pour "
                     f"{produit['reference_originale']} : à confirmer sur le scan"
                 )
     if not produits:
         alertes.append("Aucune ligne de produit reconnue")
-    if ht is not None and produits and all(p["montant_ht_calcule"] for p in produits) and abs(somme - ht) > CENTIME:
+    lignes_completes = bool(produits) and all(p["montant_ht_calcule"] is not None for p in produits)
+    controle_lignes = ht is not None and lignes_completes and abs(somme - ht) <= Decimal("0.05")
+    if ht is not None and lignes_completes and not controle_lignes:
         alertes.append(f"Écart lignes/HT : {somme - ht:+.2f} €")
-    if ht is not None and tva is not None and total is not None and abs(ht + tva - total) > CENTIME:
+    controle_totaux = ht is not None and tva is not None and total is not None and abs(ht + tva - total) <= CENTIME
+    if all(v is not None for v in (ht, tva, total)) and not controle_totaux:
         alertes.append(f"Écart HT + TVA/TTC : {ht + tva - total:+.2f} €")
-    if any(v is None for v in (ht, tva, total)) or not numero or not date:
+    try:
+        date_iso = datetime.strptime(date.group(1), "%d/%m/%Y").date().isoformat() if date else None
+    except ValueError:
+        date_iso = None
+    if any(v is None for v in (ht, tva, total)) or not numero or not date_iso or not fournisseur or not taxe:
         alertes.append("Champ de facture manquant ou illisible")
+    if not lignes_completes and produits:
+        alertes.append("Contrôle des lignes impossible : quantité ou prix à confirmer")
+    controle_ok = bool(controle_lignes and controle_totaux and numero and date_iso and fournisseur and taxe and not alertes)
     mention = " ".join(t for t in textes if re.search(r"pay[ée]|voir avoir", t, re.I))
     facture = {"id_facture": identifiant, "fichier_source": fichier.name,
-               "fournisseur": fournisseur, "numero": numero.group(1) if numero else "",
-               "date": datetime.strptime(date.group(1), "%d/%m/%Y").date().isoformat() if date else "",
+               "fournisseur": fournisseur or None, "numero": numero.group(1) if numero else None,
+               "date": date_iso,
                "client": client.group(1) if client else "", "total_ht": str(ht) if ht is not None else "",
                "taux_tva": taxe.group(1).replace(",", ".") if taxe else "",
                "montant_tva": str(tva) if tva is not None else "",
                "total_ttc": str(total) if total is not None else "",
-               "mention_paiement_ou_avoir": mention, "anomalies": " | ".join(alertes)}
+               "mention_paiement_ou_avoir": mention, "anomalies": " | ".join(alertes),
+               "controle_ok": controle_ok}
     return facture, produits
 
 
-def exporter(dossier, sortie):
+def valeur_sql(valeur):
+    return float(valeur) if valeur is not None and valeur != "" else None
+
+
+def enregistrer_sqlite(base, factures, produits):
+    """Remplace les deux tables en une transaction après extraction complète."""
+    base.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(base) as connexion:
+        connexion.execute("DROP TABLE IF EXISTS facture_ligne")
+        connexion.execute("DROP TABLE IF EXISTS facture_fournisseur")
+        connexion.execute("""CREATE TABLE facture_fournisseur (
+            num_facture TEXT, fournisseur TEXT, date_facture TEXT,
+            total_ht REAL, taux_tva REAL, montant_tva REAL, total_ttc REAL,
+            fichier_source TEXT, controle_ok INTEGER NOT NULL CHECK (controle_ok IN (0, 1)),
+            anomalies TEXT
+        )""")
+        connexion.execute("""CREATE TABLE facture_ligne (
+            num_facture TEXT, ref_fournisseur TEXT, designation TEXT,
+            quantite INTEGER, quantite_proposee INTEGER, pu_ht REAL, montant_ht REAL
+        )""")
+        connexion.executemany(
+            "INSERT INTO facture_fournisseur VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(f["numero"], f["fournisseur"], f["date"],
+              valeur_sql(f["total_ht"]), valeur_sql(f["taux_tva"]),
+              valeur_sql(f["montant_tva"]), valeur_sql(f["total_ttc"]),
+              f["fichier_source"], int(f["controle_ok"]), f["anomalies"])
+             for f in factures],
+        )
+        connexion.executemany(
+            "INSERT INTO facture_ligne VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(p["num_facture"], p["reference_originale"], p["designation"],
+              p["quantite"], p["quantite_proposee"], valeur_sql(p["prix_unitaire_ht"]),
+              valeur_sql(p["montant_ht_calcule"])) for p in produits],
+        )
+
+
+def exporter(dossier, sortie, base=None):
     sortie.mkdir(parents=True, exist_ok=True)
     factures, produits = [], []
     for fichier in sorted(dossier.iterdir()):
@@ -149,6 +198,7 @@ def exporter(dossier, sortie):
             writer = csv.DictWriter(fichier, fieldnames=donnees[0])
             writer.writeheader()
             writer.writerows(donnees)
+    enregistrer_sqlite(base or sortie / "factures.sqlite3", factures, produits)
     return len(factures), len(produits)
 
 
@@ -156,5 +206,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dossier", type=Path)
     parser.add_argument("sortie", type=Path)
+    parser.add_argument("--base", type=Path, help="Chemin de la base SQLite (défaut : sortie/factures.sqlite3)")
     args = parser.parse_args()
-    print("Factures, lignes :", *exporter(args.dossier, args.sortie))
+    print("Factures, lignes :", *exporter(args.dossier, args.sortie, args.base))
