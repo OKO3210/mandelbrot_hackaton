@@ -6,6 +6,31 @@ const verifications = new Map();
 let revision = 0;
 let busy = false;
 let estimation = null;
+let autoPriceTimer = null;
+
+// Attend la fin de la saisie et garde le calcul manuel disponible.
+function schedulePrice() {
+  clearTimeout(autoPriceTimer);
+  if (!byId("lines").children.length) return;
+  byId("approval-status").textContent = "Mise à jour de l’estimation…";
+  autoPriceTimer = setTimeout(function updatePrice() {
+    if (busy) {
+      autoPriceTimer = setTimeout(updatePrice, 200);
+      return;
+    }
+    const rows = [...byId("lines").children];
+    if (!rows.length || rows.some((row) =>
+      !row.querySelector('[name="description"]').value.trim() ||
+      !/^[0-9]+$/.test(row.querySelector('[name="quantite"]').value) ||
+      Number(row.querySelector('[name="quantite"]').value) < 1 ||
+      Number(row.querySelector('[name="quantite"]').value) > 999
+    )) {
+      buttons();
+      return;
+    }
+    run(() => price());
+  }, 450);
+}
 let hintNumber = 0;
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let dictation = null;
@@ -235,10 +260,8 @@ function addLine(line = {}) {
   description.addEventListener("input", showSummary);
   showSummary();
   confirmation.addEventListener("change", () => {
-    if (estimation?.statut === "validé") clearPrice();
-    buttons();
-    const toutesVerifiees = [...verifications.values()].every((item) => item.confirmation.checked);
-    if (!estimation && toutesVerifiees) run(() => price());
+    clearPrice();
+    schedulePrice();
   });
   const resetConfirmation = () => {
     confirmation.checked = false;
@@ -309,6 +332,7 @@ function addLine(line = {}) {
     checkFields(row);
     clearTaxRequirement();
     clearPrice();
+    schedulePrice();
   });
   checkFields(row);
   clearPrice();
@@ -628,6 +652,10 @@ run(async () => {
   byId("price").addEventListener("click", () => run(() => price()));
   byId("approve").addEventListener("click", () => run(() => price(true)));
   byId("note").addEventListener("input", clearPrice);
-  byId("annee-achevement").addEventListener("input", clearPrice);
-  byId("date-achevement").addEventListener("input", clearPrice);
+  for (const id of ["annee-achevement", "date-achevement"]) {
+    byId(id).addEventListener("input", () => {
+      clearPrice();
+      schedulePrice();
+    });
+  }
 });
