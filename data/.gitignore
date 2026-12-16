@@ -1,0 +1,5 @@
+/factures-local/
+
+/clean/*.csv
+/clean/*.sqlite3
+/raw/03-Factures-fournisseurs-scannees/

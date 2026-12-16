@@ -1,7 +1,0 @@
-﻿id_facture,fichier_source,fournisseur,numero,date,client,total_ht,taux_tva,montant_tva,total_ttc,mention_paiement_ou_avoir,anomalies,controle_ok
-KPRO Menuiseries|FA4288,scan_DOC_20260156.jpg,KPRO Menuiseries,FA4288,2026-01-27,ATELIERS MICHEL (fictif) - Angers,9371.72,20,1874.34,11246.06,,,True
-MENUIZ'OUEST|FA5369,scan_DOC_20260452.jpg,MENUIZ'OUEST,FA5369,2026-04-27,ATELIERS MICHEL (fictif) - Angers,9818.19,20,1963.64,11781.83,,,True
-FENETRALU SAS|FA9615,scan_IMG_20260256.jpg,FENETRALU SAS,FA9615,2026-09-26,ATELIERS MICHEL (fictif) - Angers,5637.37,20,1127.47,6764.84,,,True
-MENUIZ'OUEST|F-1123,scan_IMG_20260569.jpg,MENUIZ'OUEST,F-1123,2026-02-22,ATELIERS MICHEL (fictif) - Angers,15284.43,20,3056.89,18341.32,,,True
-MENUIZ'OUEST|F-9694,scan_Numérisation_20260392.jpg,MENUIZ'OUEST,F-9694,2026-03-17,ATELIERS MICHEL (fictif) - Angers,6785.79,20,1357.16,8142.95,,,True
-KPRO Menuiseries|2026/5758,scan_Numérisation_20260695.jpg,KPRO Menuiseries,2026/5758,2026-09-01,ATELIERS MICHEL (fictif) - Angers,7317.10,20,1463.42,8780.52,,"Quantité illisible : PF-PVC Porte-fenétre PVC Us 600,02 | Quantité 7 proposée par le total HT pour PF-PVC : à confirmer sur le scan | Contrôle des lignes impossible : quantité ou prix à confirmer",False
