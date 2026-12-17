@@ -1,13 +1,11 @@
 from dataclasses import asdict
-from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from ..config import EXEMPLES, NOTES_CHANTIER, REFERENTIEL
 from .calcul import PreDevis, calculer
 from .extraction import Extraction, ExtractionIndisponible, extraire, rapprocher_catalogue
 from .referentiel import charger
@@ -15,12 +13,10 @@ from .tva import code_regle_produit
 from .transcription import MAX_AUDIO_BYTES, transcrire
 
 
-DOSSIER = Path(__file__).resolve().parent
-DONNEES = DOSSIER / "data"
-PRODUITS, REGLES = charger(DONNEES / "2-Referentiels-Ateliers-Michel.xlsx")
+DONNEES = EXEMPLES
+PRODUITS, REGLES = charger(REFERENTIEL)
 
-app = FastAPI(title="Ateliers Michel — Pré-devis")
-app.mount("/ui", StaticFiles(directory=DOSSIER / "ui"), name="ui")
+router = APIRouter(tags=["Pré-devis"])
 
 
 class Note(BaseModel):
@@ -32,12 +28,7 @@ class Exemple(BaseModel):
     extraction: Extraction
 
 
-@app.get("/", include_in_schema=False)
-def page() -> FileResponse:
-    return FileResponse(DOSSIER / "ui" / "index.html")
-
-
-@app.get("/api/referentiel")
+@router.get("/api/referentiel")
 def referentiel() -> dict:
     return {
         "produits": [
@@ -48,13 +39,13 @@ def referentiel() -> dict:
     }
 
 
-@app.get("/api/pre-devis/exemple")
+@router.get("/api/pre-devis/exemple")
 def exemple(cas: Literal["gaudin", "tva"] = "gaudin") -> Exemple:
     if cas == "tva":
         resultat = Exemple.model_validate_json((DONNEES / "exemple-tva.json").read_text(encoding="utf-8"))
     else:
         resultat = Exemple(
-            note=(DONNEES / "note_01.txt").read_text(encoding="utf-8"),
+            note=(NOTES_CHANTIER / "note_01.txt").read_text(encoding="utf-8"),
             extraction=Extraction.model_validate_json(
                 (DONNEES / "exemple-gaudin.json").read_text(encoding="utf-8")
             ),
@@ -63,7 +54,7 @@ def exemple(cas: Literal["gaudin", "tva"] = "gaudin") -> Exemple:
     return resultat
 
 
-@app.post("/api/pre-devis/extraction")
+@router.post("/api/pre-devis/extraction")
 def extraction(demande: Note) -> Extraction:
     if len(demande.texte.strip()) < 10:
         raise HTTPException(422, "Colle une note de chantier avant de lancer l’extraction.")
@@ -73,7 +64,7 @@ def extraction(demande: Note) -> Extraction:
         raise HTTPException(503, str(erreur)) from erreur
 
 
-@app.post("/api/pre-devis/calcul")
+@router.post("/api/pre-devis/calcul")
 def chiffrage(demande: PreDevis) -> dict:
     try:
         return calculer(demande, PRODUITS, REGLES)
@@ -81,7 +72,7 @@ def chiffrage(demande: PreDevis) -> dict:
         raise HTTPException(422, str(erreur)) from erreur
 
 
-@app.post("/api/pre-devis/transcription")
+@router.post("/api/pre-devis/transcription")
 async def transcription(request: Request):
     if not request.headers.get("content-type", "").startswith("audio/"):
         raise HTTPException(415, "Format audio non reconnu.")

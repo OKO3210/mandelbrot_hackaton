@@ -5,12 +5,13 @@ from tempfile import TemporaryDirectory
 
 from openpyxl import load_workbook
 
+from backend.config import REFERENTIEL
 from backend.pre_devis.calcul import PreDevis, calculer
 from backend.pre_devis.referentiel import charger
 
 
 DOSSIER_TESTS = Path(__file__).resolve().parent
-CLASSEUR = DOSSIER_TESTS.parent / "pre_devis" / "data" / "2-Referentiels-Ateliers-Michel.xlsx"
+CLASSEUR = REFERENTIEL
 
 
 class TestTva(unittest.TestCase):

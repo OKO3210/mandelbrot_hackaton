@@ -16,3 +16,5 @@ CLEAN = DATA / "clean"
 BASE = CLEAN / "base.db"
 REFERENTIEL = REFERENTIELS / "2-Referentiels-Ateliers-Michel.xlsx"
 NOTES_CHANTIER = RAW / "05-Notes-de-chantier"
+
+FRONTEND = RACINE / "frontend"

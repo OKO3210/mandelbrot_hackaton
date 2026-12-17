@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, FastAPI, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
@@ -209,12 +209,3 @@ def lister_factures(limite: Annotated[int, Query(ge=1, le=100)] = 50,
             FROM factures_validees ORDER BY valide_le DESC, id LIMIT ? OFFSET ?
         """, (limite, decalage)).fetchall()
     return [dict(ligne) for ligne in lignes]
-
-
-app = FastAPI(title="Factures fournisseurs")
-app.include_router(router)
-
-
-@app.get("/", include_in_schema=False)
-def accueil():
-    return FileResponse(Path(__file__).with_name("interface.html"), media_type="text/html")
