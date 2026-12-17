@@ -16,7 +16,7 @@ import pandas as pd
 # Dossier racine du projet = un cran au-dessus de features/ (marche quel que soit le dossier de lancement)
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-REFERENTIEL_MICHEL = os.path.join(RACINE, "data", "raw", "06-Referentiel-Ateliers","2-Referentiels-Ateliers-Michel.xlsx")
+REFERENTIEL_MICHEL = os.path.join(RACINE, "data", "referentiels", "2-Referentiels-Ateliers-Michel.xlsx")
 DOSSIER_CLEAN = os.path.join(RACINE, "data", "clean")
 DATABASE = os.path.join(DOSSIER_CLEAN, "base.db")
 
