@@ -1,7 +1,7 @@
 """Nettoyage de l'export comptable du cabinet -> table ecriture_compta.
 
 Lancement :
-    python -m features.nettoyage_compta   (depuis la racine du projet)
+    python -m backend.donnees.nettoyage_compta   (depuis la racine du projet)
 """
 
 import os
@@ -9,15 +9,12 @@ import sqlite3
 
 import pandas as pd
 
-try:
-    from features.nettoyage_devis import parse_client  # lancé avec python -m
-except ModuleNotFoundError:
-    from nettoyage_devis import parse_client  # lancé directement (bouton ▶)
+from backend.config import BASE, CLEAN, RAW
+from backend.donnees.nettoyage_devis import parse_client
 
-RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COMPTA_FILE = os.path.join(RACINE, "data", "raw", "02-Comptabilite", "export_compta_2026_cabinet.csv")
-DOSSIER_CLEAN = os.path.join(RACINE, "data", "clean")
-DATABASE = os.path.join(DOSSIER_CLEAN, "base.db")
+COMPTA_FILE = RAW / "02-Comptabilite" / "export_compta_2026_cabinet.csv"
+DOSSIER_CLEAN = CLEAN
+DATABASE = BASE
 
 
 def parse_date_ecriture(val):

@@ -4,19 +4,13 @@ Chaque fonction lit la base SQLite et renvoie un DataFrame (ou un dict pour les 
 Aucun affichage graphique : on affiche seulement les tableaux dans __main__.
 
 Lancement :
-    python -m features.indicateurs   (depuis la racine du projet)
+    python -m backend.tableau_de_bord.indicateurs   (depuis la racine du projet)
 """
 
-import os
+from backend.config import BASE
+from backend.donnees.sql import execute_query
 
-try:
-    from features.sql import execute_query  # lancé avec python -m
-except ModuleNotFoundError:
-    from sql import execute_query  # lancé directement (bouton ▶)
-
-# Chemin calculé depuis l'emplacement du fichier
-RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATABASE = os.path.join(RACINE, "data", "clean", "base.db")
+DATABASE = BASE
 
 
 # =============================================================================

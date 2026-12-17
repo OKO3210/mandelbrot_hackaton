@@ -5,19 +5,17 @@ Ce module centralise toutes les alertes critiques pour le suivi du projet :
 - Poses : dépassements de temps de réalisation
 
 Lancement :
-    python -m features.alertes   (depuis la racine du projet)
-    python features/alertes.py
+    python -m backend.alertes.alertes   (depuis la racine du projet)
 """
 
-import os
 from datetime import datetime, timedelta
 
 import pandas as pd
 import sqlite3
 
-# Chemin calculé depuis l'emplacement du fichier
-RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATABASE = os.path.join(RACINE, "data", "clean", "base.db")
+from backend.config import BASE
+
+DATABASE = BASE
 
 
 def execute_query(query, params=(), base=DATABASE):

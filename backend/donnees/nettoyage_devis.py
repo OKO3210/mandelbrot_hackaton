@@ -1,8 +1,7 @@
 """Nettoyage des devis (onglet "suivi devis 2026 (vrai)").
 
 Lancement :
-    python -m features.nettoyage_devis   (depuis la racine du projet)
-    python features/nettoyage_devis.py
+    python -m backend.donnees.nettoyage_devis   (depuis la racine du projet)
 """
 
 import os
@@ -12,10 +11,11 @@ from datetime import datetime
 import pandas as pd
 import sqlite3
 
-RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEVIS_FILE = os.path.join(RACINE, "data", "raw", "01-Tableurs-de-Bruno", "SUIVI DEVIS 2026 v3 FINAL (2).xlsx")
-DOSSIER_CLEAN = os.path.join(RACINE, "data", "clean")
-DATABASE = os.path.join(DOSSIER_CLEAN, "base.db")
+from backend.config import BASE, CLEAN, RAW
+
+DEVIS_FILE = RAW / "01-Tableurs-de-Bruno" / "SUIVI DEVIS 2026 v3 FINAL (2).xlsx"
+DOSSIER_CLEAN = CLEAN
+DATABASE = BASE
 
 
 def parse_num_devis(val):

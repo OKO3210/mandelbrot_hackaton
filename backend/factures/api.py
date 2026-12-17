@@ -17,12 +17,13 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
+from ..config import DATA
 from .factures_fournisseurs import lire_facture
 
 router = APIRouter(prefix="/api/factures", tags=["Factures fournisseurs"])
 MAX_UPLOAD = 10 * 1024 * 1024
 FORMATS = {"image/jpeg": ".jpg", "image/png": ".png"}
-DEFAULT_DATA = Path(__file__).resolve().parents[2] / "data" / "factures-local"
+DEFAULT_DATA = DATA / "factures-local"
 Texte = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
 Montant = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 

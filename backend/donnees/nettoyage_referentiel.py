@@ -3,9 +3,8 @@
 Chaque table a sa fonction : elle prend un onglet Excel (et la base), nettoie,
 enregistre en CSV + SQLite, et renvoie le nom de la table créée.
 
-Lancement (marche depuis n'importe quel dossier, y compris avec le bouton ▶ de VSCode) :
-    python -m features.nettoyage_referentiel   (depuis la racine du projet)
-    python features/nettoyage_referentiel.py
+Lancement :
+    python -m backend.donnees.nettoyage_referentiel   (depuis la racine du projet)
 """
 
 import os
@@ -13,12 +12,11 @@ import sqlite3
 
 import pandas as pd
 
-# Dossier racine du projet = un cran au-dessus de features/ (marche quel que soit le dossier de lancement)
-RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from backend.config import BASE, CLEAN, REFERENTIEL
 
-REFERENTIEL_MICHEL = os.path.join(RACINE, "data", "referentiels", "2-Referentiels-Ateliers-Michel.xlsx")
-DOSSIER_CLEAN = os.path.join(RACINE, "data", "clean")
-DATABASE = os.path.join(DOSSIER_CLEAN, "base.db")
+REFERENTIEL_MICHEL = REFERENTIEL
+DOSSIER_CLEAN = CLEAN
+DATABASE = BASE
 
 
 

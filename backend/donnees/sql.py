@@ -3,18 +3,16 @@
 Chaque requête est un texte (query_...), on l'exécute avec execute_query().
 
 Lancement :
-    python -m features.sql   (depuis la racine du projet)
-    python features/sql.py
+    python -m backend.donnees.sql   (depuis la racine du projet)
 """
 
-import os
 import sqlite3
 
 import pandas as pd
 
-# Chemin calculé depuis l'emplacement du fichier
-RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATABASE = os.path.join(RACINE, "data", "clean", "base.db")
+from backend.config import BASE
+
+DATABASE = BASE
 
 
 def execute_query(query, params=(), base=DATABASE):

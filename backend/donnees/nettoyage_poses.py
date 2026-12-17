@@ -1,8 +1,7 @@
 """Nettoyage du planning des poses (onglet "planning poses").
 
 Lancement :
-    python -m features.nettoyage_poses   (depuis la racine du projet)
-    python features/nettoyage_poses.py
+    python -m backend.donnees.nettoyage_poses   (depuis la racine du projet)
 """
 
 import os
@@ -12,12 +11,12 @@ from datetime import date
 import pandas as pd
 import sqlite3
 
-from nettoyage_devis import parse_client
+from backend.config import BASE, CLEAN, RAW
+from backend.donnees.nettoyage_devis import parse_client
 
-RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLANNING_FILE = os.path.join(RACINE, "data", "raw", "01-Tableurs-de-Bruno", "planning poses 2026.xlsx")
-DOSSIER_CLEAN = os.path.join(RACINE, "data", "clean")
-DATABASE = os.path.join(DOSSIER_CLEAN, "base.db")
+PLANNING_FILE = RAW / "01-Tableurs-de-Bruno" / "planning poses 2026.xlsx"
+DOSSIER_CLEAN = CLEAN
+DATABASE = BASE
 
 
 def parse_semaine(val):
