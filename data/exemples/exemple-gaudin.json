@@ -1,0 +1,42 @@
+{
+  "client": "Gaudin",
+  "annee_achevement": 1978,
+  "date_achevement": null,
+  "contraintes": [
+    "Maison de 1978",
+    "Accès jardin étroit, prévoir deux personnes",
+    "Dépose de l’ancienne baie bois à préciser"
+  ],
+  "lignes": [
+    {
+      "description": "Baie aluminium anthracite RAL 7016",
+      "quantite": 1,
+      "dimensions": "Largeur notée 240",
+      "categorie": "Baies Vitrées",
+      "reference_suggeree": null,
+      "usage_local": "logement",
+      "nature_travaux": "remplacement",
+      "porte_exterieure": null
+    },
+    {
+      "description": "Fenêtre PVC blanche deux vantaux",
+      "quantite": 1,
+      "dimensions": "115 × 125 cm environ",
+      "categorie": "Fenêtres PVC",
+      "reference_suggeree": null,
+      "usage_local": "logement",
+      "nature_travaux": null,
+      "porte_exterieure": null
+    },
+    {
+      "description": "Volet roulant électrique, motorisation Somfy",
+      "quantite": 3,
+      "dimensions": null,
+      "categorie": "Volets Roulants",
+      "reference_suggeree": null,
+      "usage_local": "logement",
+      "nature_travaux": null,
+      "porte_exterieure": null
+    }
+  ]
+}

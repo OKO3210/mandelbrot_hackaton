@@ -1,0 +1,190 @@
+[
+  {
+    "nom": "Gaudin : dimensions relevées, référence inconnue",
+    "ligne": {
+      "description": "Baie aluminium anthracite",
+      "quantite": 1,
+      "categorie": "Baies Vitrées",
+      "dimensions_demandees": "Largeur notée 240"
+    },
+    "attendu": {
+      "code_regle_tva": null,
+      "taux_tva": null,
+      "total_ht": null,
+      "motif_tva_contient": ["240", "215 x 210 cm", "215 x 150 cm"],
+      "action_tva_contient": ["choisis la référence correspondante"]
+    }
+  },
+  {
+    "nom": "Gaudin : résistance thermique des volets manquante",
+    "ligne": {
+      "description": "Trois volets Somfy",
+      "reference": "VR-ELEC-SOMFY-09",
+      "quantite": 3,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978}
+    },
+    "attendu": {
+      "code_regle_tva": null,
+      "taux_tva": null,
+      "total_ht": "2461.50",
+      "total_ttc": null,
+      "motif_tva_contient": ["résistance thermique additionnelle ΔR"],
+      "action_tva_contient": ["Delta_R"]
+    }
+  },
+  {
+    "nom": "Baie standard : remplacement en logement ancien",
+    "ligne": {
+      "description": "Remplacement d’une baie standard",
+      "reference": "KL-BAIE-ALU-02",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978, "nature_travaux": "remplacement"}
+    },
+    "attendu": {
+      "code_regle_tva": "RGE-BAIE-02",
+      "taux_tva": "5.5",
+      "total_ttc": "1811.96",
+      "motif_tva_contient": ["Critères du référentiel remplis"]
+    }
+  },
+  {
+    "nom": "Nouveau produit : fenêtre PVC éligible dans une catégorie connue",
+    "ajout_catalogue": {
+      "reference_modele": "PVC-FEN-CONF-04",
+      "colonnes": {"Ref_Produit": "TEST-FEN-PVC-01", "Designation": "Fenêtre PVC de test", "Sw": "0,32"}
+    },
+    "ligne": {
+      "description": "Remplacement par la nouvelle fenêtre",
+      "reference": "TEST-FEN-PVC-01",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978, "nature_travaux": "remplacement"}
+    },
+    "attendu": {
+      "code_regle_tva": "RGE-FEN-01",
+      "taux_tva": "5.5"
+    }
+  },
+  {
+    "nom": "Nouveau produit : rénovation avec seuil du facteur solaire non atteint",
+    "ajout_catalogue": {
+      "reference_modele": "PVC-FEN-CONF-04",
+      "colonnes": {"Ref_Produit": "TEST-FEN-PVC-02", "Designation": "Fenêtre PVC de test", "Sw": "0,25"}
+    },
+    "ligne": {
+      "description": "Remplacement par une fenêtre hors seuil",
+      "reference": "TEST-FEN-PVC-02",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978, "nature_travaux": "remplacement"}
+    },
+    "attendu": {
+      "code_regle_tva": "TVA-RENO-STD-05",
+      "taux_tva": "10.0",
+      "motif_tva_contient": ["Sw 0.25 hors seuil"]
+    }
+  },
+  {
+    "nom": "Local professionnel : taux normal selon le pack",
+    "ligne": {
+      "description": "Installation d’une baie dans un local commercial",
+      "reference": "KL-BAIE-ALU-02",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "professionnel"}
+    },
+    "attendu": {
+      "code_regle_tva": "TVA-NEUF-AGENC-06",
+      "taux_tva": "20.0",
+      "motif_tva_contient": ["Local professionnel"]
+    }
+  },
+  {
+    "nom": "Nouveau produit : catégorie sans règle associée",
+    "ajout_catalogue": {
+      "reference_modele": "PVC-FEN-CONF-04",
+      "colonnes": {"Ref_Produit": "TEST-CAT-01", "Categorie": "Catégorie de test sans règle"}
+    },
+    "ligne": {
+      "description": "Produit hors des catégories connues",
+      "reference": "TEST-CAT-01",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978, "nature_travaux": "remplacement"}
+    },
+    "attendu": {
+      "code_regle_tva": null,
+      "taux_tva": null,
+      "motif_tva_contient": ["Catégorie de test sans règle"],
+      "action_tva_contient": ["Associe cette catégorie"]
+    }
+  },
+  {
+    "nom": "Nouvelle catégorie : produit relié dans l’Excel à une règle existante",
+    "ajout_catalogue": {
+      "reference_modele": "KL-PORTE-ALU-03",
+      "colonnes": {
+        "Ref_Produit": "TEST-BLOC-PORTE-01",
+        "Categorie": "Blocs-portes isolants",
+        "Code_Regle_TVA": " rge-porte-03 ",
+        "Ud": "1,20",
+        "Prix_Vente_Base_HT": "1 850,00 €",
+        "Temps_Pose_Heures": 3.5,
+        "Taux_Horaire_Pose_HT": 60
+      }
+    },
+    "ligne": {
+      "description": "Pose d’un bloc-porte isolant",
+      "reference": "TEST-BLOC-PORTE-01",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978, "porte_exterieure": true}
+    },
+    "attendu": {
+      "code_regle_tva": "RGE-PORTE-03",
+      "taux_tva": "5.5",
+      "total_ht": "2060.00",
+      "total_ttc": "2173.30"
+    }
+  },
+  {
+    "nom": "Nouvelle catégorie : produit déclaré hors RGE dans l’Excel",
+    "ajout_catalogue": {
+      "reference_modele": "PVC-FEN-CONF-04",
+      "colonnes": {
+        "Ref_Produit": "TEST-RENO-01",
+        "Categorie": "Rénovation hors RGE",
+        "Code_Regle_TVA": "TVA-RENO-STD-05"
+      }
+    },
+    "ligne": {
+      "description": "Autre rénovation dans un logement ancien",
+      "reference": "TEST-RENO-01",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978, "nature_travaux": "renovation"}
+    },
+    "attendu": {
+      "code_regle_tva": "TVA-RENO-STD-05",
+      "taux_tva": "10.0"
+    }
+  },
+  {
+    "nom": "Nouveau produit : code TVA sans logique automatisée",
+    "ajout_catalogue": {
+      "reference_modele": "PVC-FEN-CONF-04",
+      "colonnes": {
+        "Ref_Produit": "TEST-CODE-01",
+        "Categorie": "Fenêtres PVC",
+        "Code_Regle_TVA": "RGE-INCONNUE"
+      }
+    },
+    "ligne": {
+      "description": "Fenêtre associée à un code inconnu",
+      "reference": "TEST-CODE-01",
+      "quantite": 1,
+      "contexte_tva": {"usage_local": "logement", "annee_achevement": 1978, "nature_travaux": "remplacement"}
+    },
+    "attendu": {
+      "code_regle_tva": null,
+      "taux_tva": null,
+      "total_ht": "545.00",
+      "motif_tva_contient": ["RGE-INCONNUE non automatisée"],
+      "action_tva_contient": ["Code_Regle_TVA"]
+    }
+  }
+]

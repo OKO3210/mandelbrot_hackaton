@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Données : les dossiers sont sur GitHub, jamais les fichiers du kit (chacun les copie à la main)
+data/raw/*
+!data/raw/.gitkeep
+data/referentiels/*
+!data/referentiels/.gitkeep
+data/clean/*
+!data/clean/.gitkeep
+data/factures-local/
+
+# Système
+.DS_Store
