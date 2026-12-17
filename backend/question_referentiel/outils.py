@@ -1,67 +1,80 @@
-"""Les quatre outils du LLM : chercher un produit, déterminer la TVA, consulter les accords, lire une règle.
+"""L'outil du LLM et l'exécution de ses demandes.
 
-Le LLM choisit l'outil et recopie des mots de la question. Tout le reste est fait ici, par le code :
-les décisions (regles.py), les sources, les réserves et la liste des taux qu'il a le droit de citer.
+Le LLM appelle un seul outil, `interroger_referentiel`, avec la liste des demandes de la question
+(une par sujet : tva, accord, produit, regle) et les passages exacts qu'il en a recopiés.
+Le code exécute chaque demande et rédige lui-même la phrase affichée, à partir des seuls résultats :
+le texte libre du LLM n'est jamais montré.
 """
 
 import json
 from datetime import date
 
 from .excel import ONGLET_ACCORDS, ONGLET_PRODUITS, ONGLET_REGLES, fournisseurs
-from .faits import resoudre_contexte
+from .faits import date_demandee, resoudre_contexte
 from .modeles import EtatAccord, Produit, QuestionRequete, Referentiel, Regle, ResultatOutil, Source
 from .recherche import RechercheProduit
 from .regles import accords_du_fournisseur, etat_accords, nombre_fr, pourcent, tva_pour_candidats
 
+NOM_OUTIL = "interroger_referentiel"
+SUJETS = ["tva", "accord", "produit", "regle"]
 QUESTIONS_PRECISION = {
-    "logement_plus_de_2_ans": "le logement est-il achevé depuis plus de 2 ans ?",
-    "usage": "s'agit-il d'une habitation ou d'un local professionnel ?",
+    "logement_plus_de_2_ans": "Le bâtiment est-il achevé depuis plus de 2 ans ?",
+    "usage": "S'agit-il d'une habitation ou d'un local professionnel ?",
 }
 
 
-def definitions(referentiel: Referentiel) -> list[dict]:
-    """Schémas JSON envoyés au LLM. Les codes de règle viennent du graphe, pas du code."""
-    regles = "; ".join(f"{r.code} : {(r.condition or '')[:100]}" for r in referentiel.regles)
+def definition(referentiel: Referentiel) -> dict:
+    """Schéma JSON de l'outil. Chaque champ est obligatoire, et tous sauf le sujet acceptent null :
+    le modèle se prononce sur chacun au lieu d'en omettre un (il oubliait le produit), et peut
+    envoyer null pour un fait absent sans que Groq refuse l'appel (400 hors schéma)."""
+    def facultatif(type_, description, **autres):
+        return {"type": [type_, "null"], "description": description, **autres}
 
-    def outil(nom, description, proprietes, requis=()):
-        # Un paramètre facultatif accepte null : le LLM l'envoie pour un fait absent de la question,
-        # et Groq refuse (400) un appel qui ne respecte pas le schéma.
-        for cle, schema in proprietes.items():
-            if cle not in requis:
-                schema["type"] = [schema["type"], "null"]
-        return {"type": "function", "function": {
-            "name": nom, "description": description,
-            "parameters": {"type": "object", "properties": proprietes, "required": list(requis)},
-        }}
-
-    texte = {"type": "string"}
-    return [
-        outil("chercher_produit",
-              "Trouve les produits du catalogue qui correspondent à une description ou à une référence.",
-              {"description": {**texte, "description": "Mots du produit tirés de la question (type, matériau, "
-                                                        "marque) ou référence exacte. Sans nom de client."}},
-              ["description"]),
-        outil("determiner_tva",
-              "Détermine le taux de TVA d'un produit. Recopie les faits de la question tels quels, "
-              "sans rien en conclure. Laisse vide ce que la question ne dit pas.",
-              {"produit": {**texte, "description": "Description ou référence du produit."},
-               "annee_construction": {"type": "integer", "description": "Année écrite dans la question, ex. 1978."},
-               "age_logement_ans": {"type": "integer", "description": "Âge en années écrit dans la question."},
-               "usage": {**texte, "description": "Mot de la question qui dit l'usage, recopié tel quel : "
-                                                 "maison, appartement, logement, local professionnel…"}},
-              ["produit"]),
-        outil("consulter_accords",
-              "Accords commerciaux des fournisseurs : actif ou non, remise, date de fin. "
-              "Sans fournisseur : tous les accords.",
-              {"fournisseur": {**texte, "description": "Nom du fournisseur, ou vide pour tous."}}),
-        outil("lire_regle",
-              f"Lit une règle du référentiel. Règles disponibles : {regles}",
-              {"code": {"type": "string", "enum": [r.code for r in referentiel.regles]}},
-              ["code"]),
-    ]
+    categories = ", ".join(sorted({produit.categorie for produit in referentiel.produits}))
+    demande = {
+        "type": "object",
+        "properties": {
+            "sujet": {"type": "string", "enum": SUJETS,
+                      "description": "tva : taux de TVA d'un produit · accord : accord ou remise d'un fournisseur · "
+                                     "produit : informations sur un produit · regle : lire une règle par son code"},
+            "produit": facultatif("string", "Pour tva et produit : mots du produit recopiés de la question "
+                                            "(type, matériau, marque) ou sa référence exacte. Le catalogue "
+                                            f"comprend : {categories}."),
+            "batiment": facultatif("array", "Passages exacts de la question qui décrivent le bâtiment des travaux, "
+                                            "par exemple « maison de 1978 », « construit en 1978 », « extension de "
+                                            "2026 ». Jamais une quantité, une date de pose ou de devis.",
+                                   items={"type": "string"}),
+            "usage": facultatif("string", "Mot de la question qui dit l'usage, recopié tel quel : maison, "
+                                          "appartement, logement, local professionnel…"),
+            "fournisseur": facultatif("string", "Nom du fournisseur recopié de la question ; vide pour tous les accords."),
+            "date": facultatif("string", "Passage exact de la question qui donne la date demandée pour un accord, "
+                                         "par exemple « le 15 janvier »."),
+            "code_regle": facultatif("string", "Code exact d'une règle citée dans la question.",
+                                     enum=[r.code for r in referentiel.regles] + [None]),
+        },
+    }
+    demande["required"] = list(demande["properties"])
+    return {"type": "function", "function": {
+        "name": NOM_OUTIL,
+        "description": "Interroge le référentiel des Ateliers Michel. Une demande par sujet de la question.",
+        "parameters": {"type": "object", "properties": {"demandes": {"type": "array", "items": demande}},
+                       "required": ["demandes"]},
+    }}
 
 
-# --- Aides ----------------------------------------------------------------------------------
+# --- Aides de rédaction ---------------------------------------------------------------------
+
+def liste_fr(elements: list[str]) -> str:
+    return elements[0] if len(elements) == 1 else f"{', '.join(elements[:-1])} et {elements[-1]}"
+
+
+def jour_fr(jour: date) -> str:
+    return f"{jour:%d/%m/%Y}"
+
+
+def phrase_faits(faits: list[str]) -> str:
+    return f" Faits retenus : {', '.join(faits)}." if faits else ""
+
 
 def source_produit(produit: Produit) -> Source:
     return Source(reference=produit.ref, onglet=ONGLET_PRODUITS, origine=produit.source_catalogue)
@@ -71,169 +84,188 @@ def source_regle(regle: Regle) -> Source:
     return Source(reference=regle.code, onglet=ONGLET_REGLES, origine=regle.source_reglementaire)
 
 
-def entier(valeur) -> int | None:
-    try:
-        return int(valeur) if valeur is not None and str(valeur).strip() != "" else None
-    except (TypeError, ValueError):
-        return None
-
-
 def description_produit(produit: Produit) -> str:
     mesure = f", {produit.type_performance} {nombre_fr(produit.performance)}" if produit.performance is not None else ""
-    return f"{produit.ref} : {produit.designation} ({produit.categorie}, {produit.fournisseur}{mesure})"
+    return f"{produit.ref} ({produit.designation} ; {produit.categorie}, {produit.fournisseur}{mesure})"
 
 
 def trouver_produits(description: str, referentiel: Referentiel, recherche: RechercheProduit) -> list[Produit]:
     """Référence exacte d'abord, sinon recherche plein texte."""
     par_ref = {produit.ref.lower(): produit for produit in referentiel.produits}
     cle = description.strip().lower()
+    if not cle:
+        return []
     if cle in par_ref:
         return [par_ref[cle]]
     return [par_ref[ref.lower()] for ref in recherche.chercher(description) if ref.lower() in par_ref]
 
 
-# --- Outils ---------------------------------------------------------------------------------
+def texte(demande: dict, champ: str) -> str:
+    valeur = demande.get(champ)
+    return valeur.strip() if isinstance(valeur, str) else ""
 
-def chercher_produit(arguments: dict, referentiel: Referentiel, recherche: RechercheProduit, **_) -> ResultatOutil:
-    description = str(arguments.get("description") or "")
+
+def produit_manquant(sujet: str) -> ResultatOutil:
+    return ResultatOutil(sujet=sujet, statut="precision_requise", phrase="De quel produit s'agit-il ?")
+
+
+# --- TVA ------------------------------------------------------------------------------------
+
+def demande_tva(demande: dict, referentiel: Referentiel, recherche: RechercheProduit,
+                requete: QuestionRequete, au: date, correspondances: dict) -> ResultatOutil:
+    description = texte(demande, "produit")
+    if not description:
+        return produit_manquant("tva")
     produits = trouver_produits(description, referentiel, recherche)
     if not produits:
-        return ResultatOutil(outil="chercher_produit", statut="non_trouve",
-                             resume=f"Aucun produit du référentiel ne correspond à « {description} ».")
-    return ResultatOutil(
-        outil="chercher_produit", statut="repondu",
-        resume=" ; ".join(description_produit(produit) for produit in produits),
-        donnees=[produit.proprietes() | {"categorie": produit.categorie, "fournisseur": produit.fournisseur}
-                 for produit in produits],
-        sources=[source_produit(produit) for produit in produits],
-    )
-
-
-def determiner_tva(
-    arguments: dict, referentiel: Referentiel, recherche: RechercheProduit,
-    requete: QuestionRequete, au: date, correspondances: dict,
-) -> ResultatOutil:
-    description = str(arguments.get("produit") or "")
-    produits = trouver_produits(description, referentiel, recherche)
+        return ResultatOutil(sujet="tva", statut="non_trouve",
+                             phrase=f"Aucun produit du référentiel ne correspond à « {description} ».")
+    passages = demande.get("batiment") if isinstance(demande.get("batiment"), list) else []
     contexte = resoudre_contexte(
-        requete.question,
-        annee=entier(arguments.get("annee_construction")),
-        age=entier(arguments.get("age_logement_ans")),
-        mot_usage=arguments.get("usage"),
-        requete_logement=requete.logement_plus_de_2_ans,
-        requete_usage=requete.usage,
+        requete.question, passages=passages, mot_usage=demande.get("usage"),
+        requete_logement=requete.logement_plus_de_2_ans, requete_usage=requete.usage,
         au=au, correspondances=correspondances,
     )
-    commun = dict(outil="determiner_tva", faits=contexte.faits)
-    if not produits:
-        return ResultatOutil(**commun, statut="non_trouve",
-                             resume=f"Aucun produit du référentiel ne correspond à « {description} ».")
     if contexte.conflits:
-        return ResultatOutil(**commun, statut="precision_requise",
-                             resume="Précision nécessaire : " + " ".join(contexte.conflits))
+        return ResultatOutil(sujet="tva", statut="precision_requise", phrase=" ".join(contexte.conflits))
 
     decision = tva_pour_candidats(produits, referentiel.regles, contexte.logement_plus_de_2_ans,
                                   contexte.usage, correspondances)
-    commun["donnees"] = {"decision": decision.model_dump(),
-                         "produits": [description_produit(produit) for produit in produits]}
-    sources_produits = [source_produit(produit) for produit in produits]
-
+    refs = liste_fr(decision.produits)
+    faits = phrase_faits(contexte.faits)
     if decision.statut == "repondu":
         regle = next(r for r in referentiel.regles if r.code == decision.regle)
         return ResultatOutil(
-            **commun, statut="repondu",
-            resume=f"TVA {pourcent(decision.taux_tva)} (règle {decision.regle}) pour "
-                   f"{', '.join(decision.produits)}. {decision.motif}.",
-            sources=[source_regle(regle), *sources_produits],
+            sujet="tva", statut="repondu",
+            phrase=f"TVA à {pourcent(decision.taux_tva)} pour {refs} (règle {decision.regle}). "
+                   f"{decision.motif.replace('<=', '≤')}.{faits}",
+            sources=[source_regle(regle), *map(source_produit, produits)],
             reserves=decision.reserves,
-            taux=[decision.taux_tva],
         )
     if decision.statut == "donnee_manquante":
-        return ResultatOutil(**commun, statut="donnee_manquante", resume=decision.motif, sources=sources_produits)
+        return ResultatOutil(sujet="tva", statut="donnee_manquante", phrase=f"{decision.motif}{faits}",
+                             sources=list(map(source_produit, produits)))
     if decision.precisions == ["produit"]:
         return ResultatOutil(
-            **commun, statut="precision_requise",
-            resume="Plusieurs produits correspondent et leur TVA diffère, lequel ? "
-                   + " ; ".join(description_produit(produit) for produit in produits),
-            produits_a_choisir=decision.produits,
+            sujet="tva", statut="precision_requise",
+            phrase=f"Plusieurs produits correspondent, avec des TVA différentes : "
+                   f"{' ; '.join(map(description_produit, produits))}. Lequel ?{faits}",
         )
-    return ResultatOutil(
-        **commun, statut="precision_requise",
-        resume="Précision nécessaire : " + " ".join(QUESTIONS_PRECISION[p] for p in decision.precisions),
-    )
+    questions = " ".join(QUESTIONS_PRECISION[p] for p in decision.precisions)
+    return ResultatOutil(sujet="tva", statut="precision_requise",
+                         phrase=f"Pour donner la TVA de {refs}, il me faut une précision. {questions}{faits}")
 
 
-def resume_accord(etat: EtatAccord) -> str:
-    if etat.statut != "accord":
-        return f"{etat.fournisseur} : {etat.motif}."
-    fin = f", fin le {etat.date_fin:%d/%m/%Y}" if etat.date_fin else ""
-    if not etat.actif:
-        return f"{etat.fournisseur} : accord inactif ({etat.motif}{fin})."
-    alerte = f", expire dans {etat.jours_restants} jours" if etat.expire_bientot else ""
-    return f"{etat.fournisseur} : accord actif, remise {pourcent(etat.remise_pct or 0)}{fin}{alerte}."
+# --- Accords --------------------------------------------------------------------------------
+
+VERBES = {  # présent, futur, passé : (être, ne plus être, prendre fin)
+    "present": ("est", "n'est plus", "il a pris fin"),
+    "futur": ("sera", "ne sera plus", "il finit"),
+    "passe": ("était", "n'était plus", "il avait pris fin"),
+}
 
 
-def consulter_accords(arguments: dict, referentiel: Referentiel, au: date, correspondances: dict, **_) -> ResultatOutil:
-    fournisseur = str(arguments.get("fournisseur") or "").strip()
+def phrase_accord(etat: EtatAccord, jour: date, au: date) -> str:
+    if etat.statut == "fabrication_interne":
+        return f"{etat.fournisseur} est une fabrication interne : pas d'accord fournisseur."
+    if etat.statut == "aucun_accord":
+        return f"Aucun accord n'est enregistré pour {etat.fournisseur}."
+    if etat.date_fin is None:
+        return f"L'accord {etat.fournisseur} n'est pas considéré comme actif : date de fin absente."
+    temps = "futur" if jour > au else "passe" if jour < au else "present"
+    etre, plus, fin = VERBES[temps]
+    debut = "L'accord" if temps == "present" else f"Au {jour_fr(jour)}, l'accord"
+    date_fin = jour_fr(etat.date_fin)
+    if etat.actif:
+        alerte = f" (fin dans {etat.jours_restants} jours)" if etat.expire_bientot and temps == "present" else ""
+        return f"{debut} {etat.fournisseur} {etre} actif : remise de {pourcent(etat.remise_pct or 0)}, " \
+               f"jusqu'au {date_fin}{alerte}."
+    if etat.date_fin < jour:
+        cause = "déclaré inactif dans le référentiel, " if not etat.actif_declare else ""
+        return f"{debut} {etat.fournisseur} {plus} actif : {cause}{fin} le {date_fin}."
+    return f"{debut} {etat.fournisseur} {etre} déclaré inactif dans le référentiel (fin prévue le {date_fin})."
+
+
+def demande_accord(demande: dict, referentiel: Referentiel, requete: QuestionRequete, au: date,
+                   correspondances: dict, **_) -> ResultatOutil:
+    passage = texte(demande, "date")
+    try:
+        jour = date_demandee(passage, requete.question, au) or au
+    except ValueError:
+        return ResultatOutil(sujet="accord", statut="precision_requise",
+                             phrase=f"Je n'ai pas compris la date « {passage} » : à quelle date (jour/mois/année) ?")
+    fournisseur = texte(demande, "fournisseur")
     if fournisseur:
         etats = accords_du_fournisseur(fournisseur, fournisseurs(referentiel.produits), referentiel.accords,
-                                       au, correspondances)
+                                       jour, correspondances)
     else:
-        etats = etat_accords(referentiel.accords, au, correspondances["jours_alerte_expiration"])
+        etats = etat_accords(referentiel.accords, jour, correspondances["jours_alerte_expiration"])
     if all(etat.statut == "fournisseur_inconnu" for etat in etats):
-        return ResultatOutil(outil="consulter_accords", statut="non_trouve",
-                             resume=f"Fournisseur « {fournisseur} » absent du référentiel.")
-    # Le compte est fait par le code : le LLM n'a pas à dénombrer les lignes lui-même.
-    actifs = sorted(etat.fournisseur for etat in etats if etat.actif)
-    compte = (f"{len(actifs)} accords actifs sur {len(etats)} : {', '.join(actifs) or 'aucun'}. "
-              if len(etats) > 1 else "")
+        return ResultatOutil(sujet="accord", statut="non_trouve",
+                             phrase=f"Aucun fournisseur du référentiel ne correspond à « {fournisseur} ».")
+
+    phrases = [phrase_accord(etat, jour, au) for etat in etats]
+    if len(etats) > 1:                          # le compte est fait par le code
+        actifs = sorted(etat.fournisseur for etat in etats if etat.actif)
+        prefixe = "" if jour == au else f"Au {jour_fr(jour)}, "
+        verbe = "sont actifs" if len(actifs) > 1 else "est actif"
+        noms = f" : {', '.join(actifs)}" if actifs else ""
+        phrases.insert(0, f"{prefixe}{len(actifs)} accords sur {len(etats)} {verbe}{noms}.")
     return ResultatOutil(
-        outil="consulter_accords", statut="repondu",
-        resume=compte + " ".join(resume_accord(etat) for etat in etats),
-        donnees=[etat.model_dump() for etat in etats],
+        sujet="accord", statut="repondu", phrase=" ".join(phrases),
         sources=[Source(reference=etat.fournisseur,
                         onglet=ONGLET_ACCORDS if etat.statut == "accord" else ONGLET_PRODUITS)
                  for etat in etats],
         reserves=list(dict.fromkeys(etat.note for etat in etats if etat.note)),
-        taux=[etat.remise_pct for etat in etats if etat.remise_pct is not None],
     )
 
 
-def lire_regle(arguments: dict, referentiel: Referentiel, correspondances: dict, **_) -> ResultatOutil:
-    code = str(arguments.get("code") or "").strip().upper()
+# --- Produit et règle -----------------------------------------------------------------------
+
+def demande_produit(demande: dict, referentiel: Referentiel, recherche: RechercheProduit, **_) -> ResultatOutil:
+    description = texte(demande, "produit")
+    if not description:
+        return produit_manquant("produit")
+    produits = trouver_produits(description, referentiel, recherche)
+    if not produits:
+        return ResultatOutil(sujet="produit", statut="non_trouve",
+                             phrase=f"Aucun produit du référentiel ne correspond à « {description} ».")
+    return ResultatOutil(
+        sujet="produit", statut="repondu",
+        phrase=f"Produits correspondants : {' ; '.join(map(description_produit, produits))}.",
+        sources=list(map(source_produit, produits)),
+    )
+
+
+def demande_regle(demande: dict, referentiel: Referentiel, correspondances: dict, **_) -> ResultatOutil:
+    code = texte(demande, "code_regle").upper()
     regle = next((r for r in referentiel.regles if r.code == code), None)
     if regle is None:
-        return ResultatOutil(outil="lire_regle", statut="non_trouve", resume=f"Règle « {code} » absente du référentiel.")
-    morceaux = [f"{regle.code} : {regle.condition}."]
+        return ResultatOutil(sujet="regle", statut="non_trouve",
+                             phrase=f"Aucune règle du référentiel ne correspond à « {code} ».")
+    morceaux = [f"Règle {regle.code} : {regle.condition}."]
     if regle.taux_tva is not None:
-        morceaux.append(f"TVA {pourcent(regle.taux_tva)}.")
+        morceaux.append(f"TVA à {pourcent(regle.taux_tva)}.")
     if regle.majoration_pose_pct:
         morceaux.append(f"Majoration du temps de pose : {pourcent(regle.majoration_pose_pct)}.")
     return ResultatOutil(
-        outil="lire_regle", statut="repondu",
-        resume=" ".join(morceaux),
-        donnees=regle.proprietes() | {"categories": regle.categories},
-        sources=[source_regle(regle)],
+        sujet="regle", statut="repondu", phrase=" ".join(morceaux), sources=[source_regle(regle)],
         reserves=correspondances["regles"].get(regle.code, {}).get("reserves", []),
-        taux=[t for t in (regle.taux_tva, regle.majoration_pose_pct) if t is not None],
     )
 
 
-OUTILS = {
-    "chercher_produit": chercher_produit,
-    "determiner_tva": determiner_tva,
-    "consulter_accords": consulter_accords,
-    "lire_regle": lire_regle,
-}
+DEMANDES = {"tva": demande_tva, "accord": demande_accord, "produit": demande_produit, "regle": demande_regle}
 
 
-def executer(nom: str, arguments: str | dict, **contexte) -> ResultatOutil:
-    """Exécute l'outil demandé. Un nom ou des arguments invalides donnent un résultat vide, pas une erreur."""
+def executer(arguments: str | dict | None, **contexte) -> list[ResultatOutil]:
+    """Exécute chaque demande. Des arguments illisibles ou un sujet inconnu ne donnent aucun résultat."""
     if isinstance(arguments, str):
         try:
             arguments = json.loads(arguments or "{}")
         except json.JSONDecodeError:
-            arguments = None
-    if nom not in OUTILS or not isinstance(arguments, dict):
-        return ResultatOutil(outil=nom, statut="non_trouve", resume=f"Appel d'outil invalide : {nom}.")
-    return OUTILS[nom](arguments, **contexte)
+            return []
+    demandes = arguments.get("demandes") if isinstance(arguments, dict) else None
+    if not isinstance(demandes, list):
+        return []
+    return [DEMANDES[d["sujet"]](d, **contexte) for d in demandes
+            if isinstance(d, dict) and d.get("sujet") in DEMANDES]

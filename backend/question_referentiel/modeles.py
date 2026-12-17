@@ -4,7 +4,6 @@ Champs en snake_case côté Python, propriétés en camelCase côté Neo4j (alia
 Les champs `categorie`, `fournisseur` et `categories` deviennent des relations, pas des propriétés.
 """
 
-import json
 from datetime import date
 from typing import Annotated, ClassVar, Literal
 
@@ -116,21 +115,13 @@ class Source(BaseModel):
 
 
 class ResultatOutil(BaseModel):
-    """Résultat d'un outil. sources, reserves et taux sont remplis par le code, jamais par le LLM."""
+    """Résultat d'une demande : la phrase affichée, ses sources et ses réserves, tout écrit par le code."""
 
-    outil: str
+    sujet: str
     statut: Statut
-    resume: str
-    donnees: dict | list = {}
+    phrase: str
     sources: list[Source] = []
     reserves: list[str] = []
-    taux: list[float] = []
-    faits: list[str] = []
-    produits_a_choisir: list[str] = []
-
-    def pour_llm(self) -> str:
-        contenu = self.model_dump(include={"statut", "resume", "faits", "reserves"})
-        return json.dumps(contenu, ensure_ascii=False, default=str)
 
 
 class QuestionRequete(BaseModel):

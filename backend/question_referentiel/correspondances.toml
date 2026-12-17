@@ -98,6 +98,14 @@ type = "majoration"
 [regles.MAJ-CHNT-CENTRE-09]
 type = "majoration"
 
+# Une année ou un âge n'est retenu que s'il est rattaché à l'un de ces mots : « maison de 1978 »,
+# « appartement construit en 1978 », « construit en 1978 ». Jamais « 1978 fenêtres » ni « devis de 2019 ».
+[batiment]
+noms = ["maison", "appartement", "logement", "habitation", "immeuble", "bâtiment", "extension", "local",
+        "locaux", "bureau", "bureaux", "pavillon", "villa", "studio", "construction", "commerce", "boutique",
+        "magasin"]
+verbes = ["construit", "construite", "construits", "construites", "bâti", "bâtie", "achevé", "achevée", "datant"]
+
 # Mots de la question qui valent un usage (comparés sans casse ni accents).
 [usage]
 habitation = ["maison", "appartement", "logement", "habitation"]
@@ -107,12 +115,10 @@ professionnel = ["local professionnel", "professionnel"]
 #   requetes_par_minute, tokens_par_minute : limites sur les 60 dernières secondes ; un appel
 #     part tout de suite tant qu'elles ne sont pas atteintes, attend seulement sinon
 #   tentatives, attente_secondes : nouvelles tentatives si Groq répond quand même 429
-#   tours_max : appels au LLM au plus par question (chaque tour est une requête)
 #   effort_raisonnement : low, medium ou high (gpt-oss) ; low économise les tokens
 [llm]
 requetes_par_minute = 10
 tokens_par_minute = 8000
 tentatives = 4
 attente_secondes = 5
-tours_max = 4
 effort_raisonnement = "low"
