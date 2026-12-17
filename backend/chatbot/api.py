@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from ..config import EXEMPLES
 from ..pre_devis.api import PRODUITS, REGLES
 from ..pre_devis.extraction import Extraction
-from ..pre_devis.rapprochement import DIMENSIONS, famille_produit, rechercher_produit
+from ..pre_devis.rapprochement import DIMENSIONS, MATERIAUX, OUVERTURES, caracteristiques, famille_produit, rechercher_produit
 from ..pre_devis.referentiel import texte_normalise
 from ..pre_devis.tva import ContexteTva, expliquer_reference_manquante, proposer_tva
 
@@ -107,6 +107,22 @@ def repondre(question: Question) -> Reponse:
     if len(references_citees) > 1 and not question.reference:
         return Reponse(statut="precision", texte="Choisis la référence que tu veux vérifier en premier.",
                        references=[ref for ref in references_citees if ref in references])
+    if not demande_tva and not champs and not produit and famille_produit(description):
+        famille = famille_produit(description)
+        materiaux = caracteristiques(description, MATERIAUX)
+        ouvertures = caracteristiques(description, OUVERTURES)
+        candidats = [
+            p for p in PRODUITS.values()
+            if (famille_produit(p.designation) or famille_produit(p.categorie)) == famille
+            and materiaux <= caracteristiques(f"{p.categorie} {p.designation}", MATERIAUX)
+            and ouvertures <= caracteristiques(p.designation, OUVERTURES)
+        ]
+        if candidats:
+            return Reponse(statut="reponse",
+                           texte="Références possibles : " + " · ".join(
+                               f"{p.reference} ({p.dimensions})" for p in candidats),
+                           sources=[cite_produit(p) for p in candidats],
+                           references=[p.reference for p in candidats])
     if not demande_tva and not champs and not produit:
         return Reponse(statut="hors_sujet", texte="Je peux chercher une référence, un tarif, des dimensions, des caractéristiques ou une règle de TVA. Quel produit ou quelle règle veux-tu vérifier ?")
     if produit and produit.reference not in references:
@@ -129,7 +145,19 @@ def repondre(question: Question) -> Reponse:
         return Reponse(statut="reponse", texte=f"{produit.designation} ({produit.reference}). " + " · ".join(valeurs),
                        sources=[*sources, cite_produit(produit)])
 
-    contexte = ContexteTva(**(contexte_note | question.contexte.model_dump(exclude_none=True)))
+    contexte_texte = {}
+    if re.search(r"\b(logement|maison|appartement|habitation)\b", texte):
+        contexte_texte["usage_local"] = "logement"
+    elif re.search(r"\b(local professionnel|commerce|bureau)\b", texte):
+        contexte_texte["usage_local"] = "professionnel"
+    if re.search(r"\b(remplac\w*|change\w*)\b", texte):
+        contexte_texte["nature_travaux"] = "remplacement"
+    elif re.search(r"\b(renov\w*|ameliore\w*)\b", texte):
+        contexte_texte["nature_travaux"] = "renovation"
+    annee = re.search(r"\b(?:achev\w*|construit\w*|datant de)\s*(?:en |depuis |de )?(19\d{2}|20\d{2})\b", texte)
+    if annee:
+        contexte_texte["annee_achevement"] = int(annee.group(1))
+    contexte = ContexteTva(**(contexte_note | contexte_texte | question.contexte.model_dump(exclude_none=True)))
     decision = proposer_tva(produit, contexte, REGLES)
     sources.append(cite_produit(produit))
     if decision.regle is None:

@@ -23,6 +23,14 @@
   }
 
   bouton.addEventListener("click", () => afficherConversation(panneau.hidden));
+  const expand = element("expand");
+  expand.addEventListener("click", () => {
+    const expanded = panneau.classList.toggle("expanded");
+    expand.setAttribute("aria-pressed", String(expanded));
+    expand.setAttribute("aria-label", expanded ? "Réduire la taille de Woody" : "Agrandir Woody");
+    expand.title = expanded ? "Réduire la taille de Woody" : "Agrandir Woody";
+    expand.textContent = expanded ? "⤡" : "⤢";
+  });
   element("close").addEventListener("click", () => afficherConversation(false));
   panneau.addEventListener("keydown", (event) => {
     if (event.key === "Escape") afficherConversation(false);
@@ -86,7 +94,7 @@
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const texte = question.value.trim();
+    const texte = question.value.trim() || (!details.hidden ? derniereQuestion : "");
     if (!texte || submit.disabled) return;
     if (texte !== derniereQuestion) {
       for (const champ of details.querySelectorAll("input, select")) champ.value = "";
@@ -124,6 +132,7 @@
       details.hidden = !resultat.references.length;
       if (!details.hidden) await proposerReferences(resultat.references);
       else reference.replaceChildren(new Option("Choisir une référence", ""));
+      question.value = "";
       status.textContent = "";
     } catch (erreur) {
       status.textContent = erreur.message;

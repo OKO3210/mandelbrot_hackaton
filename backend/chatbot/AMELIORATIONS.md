@@ -11,3 +11,7 @@
 - Demander confirmation avant toute modification des données.
 
 Cette évolution reste facultative. La version actuelle répond aux questions sur le référentiel.
+
+## Intégration du graphe du référentiel
+
+Quand le graphe sera disponible, tester les liens entre produits, caractéristiques, règles de TVA et sources. Étudier son intégration à Woody pour améliorer la recherche et les réponses citées. Vérifier les réponses avec des questions concrètes avant de retenir cette évolution.
