@@ -29,12 +29,13 @@ OPTIONS {indexConfig: {`fulltext.analyzer`: 'french'}}
 """
 
 # Un nœud trouvé (produit, catégorie ou fournisseur) est ramené aux produits qu'il désigne.
+# parCategorie : le produit a été trouvé par le nom de sa catégorie.
 CHERCHER_PLEIN_TEXTE = """
 CALL db.index.fulltext.queryNodes('recherche_referentiel', $requete) YIELD node, score
 MATCH (p:Produit)
 WHERE p = node OR (p)-[:APPARTIENT_A|FOURNI_PAR]->(node)
-WITH p, max(score) AS pertinence
-RETURN p.ref AS ref
+WITH p, max(score) AS pertinence, max(CASE WHEN node:Categorie THEN 1 ELSE 0 END) = 1 AS parCategorie
+RETURN p.ref AS ref, parCategorie
 ORDER BY pertinence DESC, ref
 """
 
@@ -142,7 +143,11 @@ class Graphe:
         self.driver.execute_query("CALL db.awaitIndexes(60)", database_=self.base)
 
     def chercher_plein_texte(self, requete: str) -> list[str]:
-        return [ligne["ref"] for ligne in self.lire(CHERCHER_PLEIN_TEXTE, requete=requete)]
+        """Si des produits sont trouvés par le nom de leur catégorie, eux seuls sont gardés :
+        « baie » donne les baies vitrées, pas le volet dont la désignation contient « bloc-baie »."""
+        lignes = self.lire(CHERCHER_PLEIN_TEXTE, requete=requete)
+        par_categorie = [ligne["ref"] for ligne in lignes if ligne["parCategorie"]]
+        return par_categorie or [ligne["ref"] for ligne in lignes]
 
     def charger(self, produits: list[Produit], regles: list[Regle], accords: list[Accord]) -> None:
         """Tout le référentiel dans une seule transaction : en cas d'erreur, rien n'est écrit."""

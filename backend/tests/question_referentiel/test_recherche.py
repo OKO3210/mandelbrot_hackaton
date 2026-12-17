@@ -29,6 +29,9 @@ def recherche(referentiel, correspondances):
 @pytest.mark.neo4j
 @pytest.mark.parametrize("texte, attendu", [
     ("baie alu", {"KL-BAIE-ALU-02", "KL-BAIE-GALAND-14"}),
+    ("baie", {"KL-BAIE-ALU-02", "KL-BAIE-GALAND-14"}),          # pas le volet « bloc-baie »
+    ("fenêtre", {"KL-FEN-ALU-01", "PVC-FEN-CONF-04", "PVC-PORTE-FEN-05", "BOIS-FEN-CHENE-06",
+                 "BOIS-FEN-MELEZE-13", "PVC-OSCILLO-015"}),
     ("KL-FEN-ALU-01", {"KL-FEN-ALU-01"}),
     ("volet roulant solaire", {"VR-SOLAIRE-BUB-08"}),
     ("volet roulant", {"VR-SOLAIRE-BUB-08", "VR-ELEC-SOMFY-09"}),
