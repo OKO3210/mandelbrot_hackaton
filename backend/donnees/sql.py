@@ -7,6 +7,7 @@ Lancement :
 """
 
 import sqlite3
+from contextlib import closing
 
 import pandas as pd
 
@@ -18,7 +19,8 @@ DATABASE = BASE
 def execute_query(query, params=(), base=DATABASE):
     """Exécute une requête SQL sur la base et renvoie le résultat sous forme de tableau pandas.
     """
-    with sqlite3.connect(base) as connexion:
+    # closing() ferme vraiment la connexion (le simple « with » ne fait que valider la transaction).
+    with closing(sqlite3.connect(base)) as connexion:
         return pd.read_sql(query, connexion, params=params)
 
 
