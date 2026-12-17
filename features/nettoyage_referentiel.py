@@ -16,7 +16,7 @@ import pandas as pd
 # Dossier racine du projet = un cran au-dessus de features/ (marche quel que soit le dossier de lancement)
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-REFERENTIEL_MICHEL = os.path.join(RACINE, "data", "raw", "2-Referentiels-Ateliers-Michel.xlsx")
+REFERENTIEL_MICHEL = os.path.join(RACINE, "data", "raw", "06-Referentiel-Ateliers","2-Referentiels-Ateliers-Michel.xlsx")
 DOSSIER_CLEAN = os.path.join(RACINE, "data", "clean")
 DATABASE = os.path.join(DOSSIER_CLEAN, "base.db")
 
@@ -31,7 +31,7 @@ def colonnes_clean(table):
 
 def delete_space(table):
     """Retire les espaces superflus (début/fin, doublés, insécables) dans toutes les colonnes texte."""
-    for colonne in table.select_dtypes(include="object").columns:
+    for colonne in table.select_dtypes(include=["object", "string"]).columns:
         table[colonne] = table[colonne].map(lambda v: " ".join(v.split()) if isinstance(v, str) else v)
     return table
 
