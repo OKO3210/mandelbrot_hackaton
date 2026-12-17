@@ -4,100 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Alertes · Ateliers Michel</title>
-  <style>
-    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172e28; background: #f4f3ec; }
-    main { max-width: 62rem; margin: 2rem auto; padding: 0 1.25rem 3rem; }
-    a { color: #216148; }
-    #resume { display: flex; gap: .75rem; flex-wrap: wrap; margin: 1rem 0 1.5rem; }
-    .pastille { padding: .35rem .8rem; border-radius: 999px; font-weight: 600; }
-    .carte { background: white; border: 1px solid #d5ded8; border-left: .4rem solid; border-radius: .75rem; padding: 1rem 1.25rem; margin: 1rem 0; }
-    .critique { border-left-color: #b42318; } .pastille.critique { background: #fde2e0; color: #8a1c12; }
-    .attention { border-left-color: #c77700; } .pastille.attention { background: #fdeccc; color: #7a4a00; }
-    .info { border-left-color: #2f6f9f; } .pastille.info { background: #dcebf7; color: #1f4f73; }
-    .carte h2 { font-size: 1.1rem; margin: 0 0 .25rem; display: flex; justify-content: space-between; gap: 1rem; }
-    .nombre { font-variant-numeric: tabular-nums; }
-    .action { margin: .25rem 0 .5rem; color: #3d5a50; }
-    .vide { color: #52665a; }
-    details summary { cursor: pointer; color: #216148; }
-    .tableau { overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; margin-top: .5rem; font-size: .9rem; }
-    th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #e3e8e4; white-space: nowrap; }
-    th { background: #f0f3f1; }
-    #erreur { color: #8a1c12; white-space: pre-wrap; }
-  </style>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/alerts.js"></script>
 </head>
 <body>
   <main>
-    <p><a href="/">← Accueil</a></p>
-    <h1>Alertes</h1>
-    <div id="resume"></div>
-    <p id="erreur" hidden></p>
-    <div id="alertes">Chargement…</div>
+    <div class="page-head"><h1>Alertes</h1>
+      <button class="secondary" id="configure"><span data-icon="settings"></span>Régler les seuils</button>
+    </div>
+    <div class="actions" id="levels" aria-label="Filtrer par niveau"></div>
+    <div id="alerts">Chargement…</div>
   </main>
-  <script>
-    const NIVEAUX = ["critique", "attention", "info"];
-
-    function el(tag, attrs = {}, texte) {
-      const noeud = document.createElement(tag);
-      Object.assign(noeud, attrs);
-      if (texte !== undefined) noeud.textContent = texte;
-      return noeud;
-    }
-
-    function tableau(lignes) {
-      const colonnes = Object.keys(lignes[0]);
-      const table = el("table");
-      const entete = table.createTHead().insertRow();
-      colonnes.forEach((c) => entete.appendChild(el("th", {}, c)));
-      const corps = table.createTBody();
-      lignes.forEach((ligne) => {
-        const tr = corps.insertRow();
-        colonnes.forEach((c) => tr.appendChild(el("td", {}, ligne[c] ?? "")));
-      });
-      const boite = el("div", { className: "tableau" });
-      boite.appendChild(table);
-      return boite;
-    }
-
-    function carte(alerte) {
-      const section = el("section", { className: `carte ${alerte.niveau}` });
-      const titre = el("h2");
-      titre.appendChild(el("span", {}, alerte.titre));
-      titre.appendChild(el("span", { className: "nombre" }, alerte.nombre));
-      section.appendChild(titre);
-      if (alerte.nombre === 0) {
-        section.appendChild(el("p", { className: "vide" }, "Rien à signaler."));
-        return section;
-      }
-      section.appendChild(el("p", { className: "action" }, alerte.action));
-      const details = el("details");
-      details.appendChild(el("summary", {}, `Voir les ${alerte.nombre} lignes`));
-      details.appendChild(tableau(alerte.lignes));
-      section.appendChild(details);
-      return section;
-    }
-
-    async function charger() {
-      const zone = document.getElementById("alertes");
-      try {
-        const reponse = await fetch("/api/alertes");
-        const donnees = await reponse.json();
-        if (!reponse.ok) throw new Error(donnees.detail || `Erreur ${reponse.status}`);
-        const resume = document.getElementById("resume");
-        NIVEAUX.forEach((niveau) => {
-          const nombre = donnees.filter((a) => a.niveau === niveau && a.nombre > 0).length;
-          resume.appendChild(el("span", { className: `pastille ${niveau}` }, `${nombre} ${niveau}`));
-        });
-        zone.replaceChildren(...donnees.map(carte));
-      } catch (erreur) {
-        zone.textContent = "";
-        const message = document.getElementById("erreur");
-        message.hidden = false;
-        message.textContent = erreur.message;
-      }
-    }
-
-    charger();
-  </script>
 </body>
 </html>

@@ -16,7 +16,13 @@ mandelbrot_hackaton/
 │   ├── tableau_de_bord/     indicateurs (devis, CA, produits, équipes)
 │   └── tests/
 ├── frontend/                pages HTML/JS servies par FastAPI
-│   ├── index.html           accueil
+│   ├── index.html           tableau de bord
+│   ├── atelier.js           navigation, recherche et paramètres communs
+│   ├── style.css            thème et affichage mobile
+│   ├── devis/               historique des devis
+│   ├── planning/            suivi des poses
+│   ├── catalogue/           référentiel produits
+│   ├── alertes/             alertes et seuils
 │   ├── pre-devis/
 │   └── factures/
 ├── data/
@@ -45,7 +51,7 @@ Copy-Item ..\Pack-Marine-Michel-MD5\2-Referentiels-Ateliers-Michel.xlsx data\ref
 Copy-Item -Recurse ..\Pack-Marine-Michel-MD5\3-Donnees-Ateliers-Michel-FICTIF\* data\raw\
 ```
 
-Sans le référentiel, le pré-devis ne démarre pas et les tests échouent.
+Sans le référentiel, le catalogue et le calcul des pré-devis sont indisponibles. Le reste de l’application peut démarrer. Les tests de calcul nécessitent le référentiel.
 
 ## Installer
 
@@ -73,7 +79,14 @@ Le module factures a besoin de [Tesseract](https://github.com/tesseract-ocr/tess
 python -m uvicorn backend.main:app --reload
 ```
 
-Puis <http://127.0.0.1:8000> (accueil), `/pre-devis/`, `/factures/` et `/docs` (documentation de l'API).
+Ouvrir <http://127.0.0.1:8000>. FastAPI sert directement les pages, les modules JavaScript et les ressources graphiques. Aucun serveur Node ni étape de compilation ne sont nécessaires. La documentation de l’API est disponible sur `/docs`.
+
+Le tableau de bord et les devis utilisent `/api/tableau-de-bord`. Le planning utilise `/api/planning`. Construire la base ci-dessous pour les alimenter et activer les alertes.
+
+- Le graphique compare les ventes facturées du journal VE aux devis signés, par mois ou trimestre. Le taux de signature se calcule sur les devis signés et perdus. Les devis envoyés ou relancés sont en attente.
+- Le filtre de période porte sur les indicateurs, le graphique et les derniers devis. Les alertes restent calculées à la date du jour. Le menu Paramètres conserve les seuils dans le navigateur.
+- La recherche (Ctrl K ou ⌘ K) ouvre une page, une fiche de devis ou un produit.
+- Les exemples de pré-devis et la saisie manuelle fonctionnent sans clé Groq. L’extraction automatique d’une nouvelle note nécessite `GROQ_API_KEY` dans le fichier `.env`.
 
 ## Construire la base de données
 

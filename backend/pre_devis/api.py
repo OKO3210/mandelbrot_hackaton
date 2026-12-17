@@ -14,7 +14,12 @@ from .transcription import MAX_AUDIO_BYTES, transcrire
 
 
 DONNEES = EXEMPLES
-PRODUITS, REGLES = charger(REFERENTIEL)
+PRODUITS, REGLES = charger(REFERENTIEL) if REFERENTIEL.is_file() else ({}, {})
+
+
+def verifier_catalogue():
+    if not PRODUITS:
+        raise HTTPException(503, "Catalogue indisponible. Ajoutez le référentiel Excel dans data/referentiels puis redémarrez FastAPI.")
 
 router = APIRouter(tags=["Pré-devis"])
 
@@ -30,6 +35,7 @@ class Exemple(BaseModel):
 
 @router.get("/api/referentiel")
 def referentiel() -> dict:
+    verifier_catalogue()
     return {
         "produits": [
             {**asdict(produit), "code_regle_tva": code_regle_produit(produit)}
@@ -41,9 +47,12 @@ def referentiel() -> dict:
 
 @router.get("/api/pre-devis/exemple")
 def exemple(cas: Literal["gaudin", "tva"] = "gaudin") -> Exemple:
+    verifier_catalogue()
     if cas == "tva":
         resultat = Exemple.model_validate_json((DONNEES / "exemple-tva.json").read_text(encoding="utf-8"))
     else:
+        if not (NOTES_CHANTIER / "note_01.txt").is_file():
+            raise HTTPException(503, "La note Gaudin manque dans le kit local. Essayez l’exemple sans référence.")
         resultat = Exemple(
             note=(NOTES_CHANTIER / "note_01.txt").read_text(encoding="utf-8"),
             extraction=Extraction.model_validate_json(
@@ -56,6 +65,7 @@ def exemple(cas: Literal["gaudin", "tva"] = "gaudin") -> Exemple:
 
 @router.post("/api/pre-devis/extraction")
 def extraction(demande: Note) -> Extraction:
+    verifier_catalogue()
     if len(demande.texte.strip()) < 10:
         raise HTTPException(422, "Colle une note de chantier avant de lancer l’extraction.")
     try:
@@ -66,6 +76,7 @@ def extraction(demande: Note) -> Extraction:
 
 @router.post("/api/pre-devis/calcul")
 def chiffrage(demande: PreDevis) -> dict:
+    verifier_catalogue()
     try:
         return calculer(demande, PRODUITS, REGLES)
     except ValueError as erreur:
