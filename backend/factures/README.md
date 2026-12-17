@@ -3,11 +3,11 @@
 Depuis la racine du dépôt, avec Tesseract et son modèle `eng` installés :
 
 ```sh
-python -m pip install -r features/factures/requirements.txt
-python -m uvicorn features.factures.api:app
+python -m pip install -r requirements.txt
+python -m uvicorn backend.main:app
 ```
 
-Ouvre [la documentation interactive](http://127.0.0.1:8000/docs). Pour déposer un scan en ligne de commande :
+La page est sur <http://127.0.0.1:8000/factures/> et la [documentation interactive](http://127.0.0.1:8000/docs). Pour déposer un scan en ligne de commande :
 
 ```sh
 curl --fail-with-body http://127.0.0.1:8000/api/factures/depots \
@@ -27,4 +27,4 @@ Le dépôt crée un brouillon. Une quantité proposée par l’OCR doit être re
 
 Les fichiers sont stockés sur disque et leur chemin est conservé dans SQLite. Par défaut, la base et les scans sont dans `data/factures-local/`. Configure `FACTURES_DB_PATH` et `FACTURES_SCAN_DIR` sur des emplacements persistants pour l’intégration. Les tables de validation sont distinctes des exports de traitement par lot. Une reprise des factures historiques ou un changement de moteur SQL sera à adapter à la base principale.
 
-Le site principal pourra inclure `features.factures.api.router` dans FastAPI et gérer son authentification. Le serveur autonome est prévu pour les essais locaux.
+Le `router` de `backend/factures/api.py` est inclus dans l’application unique `backend/main.py`. La page est `frontend/factures/index.html`. L’authentification reste à gérer.

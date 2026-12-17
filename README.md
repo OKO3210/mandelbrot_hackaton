@@ -1,161 +1,109 @@
-# Mandelbrot Hackaton - Nettoyage de Données
+# Copilote · Ateliers Michel
 
-Projet de nettoyage et consolidation des données pour **Ateliers Michel** (menuiserie).
+Hackathon MD5 Data & IA × Mandelbrot (décembre 2026). Un copilote web pour Bruno, menuisier : pré-devis à partir d'une note de chantier, lecture des factures fournisseurs, données nettoyées en SQL, alertes et tableau de bord. Toutes les données sont **fictives** (kit pédagogique).
 
-## 📂 Structure du Projet
+## Architecture
 
 ```
 mandelbrot_hackaton/
+├── backend/                 API FastAPI (Python)
+│   ├── main.py              une seule application : branche les routers et sert frontend/
+│   ├── config.py            tous les chemins + lecture du .env
+│   ├── pre_devis/           note de chantier → pré-devis validé      /api/pre-devis, /api/referentiel
+│   ├── factures/            scans de factures → OCR → validation     /api/factures
+│   ├── donnees/             nettoyage des tableurs → data/clean/base.db
+│   ├── alertes/             accords expirés, poses en dépassement
+│   ├── tableau_de_bord/     indicateurs (devis, CA, produits, équipes)
+│   └── tests/
+├── frontend/                pages HTML/JS servies par FastAPI
+│   ├── index.html           accueil
+│   ├── pre-devis/
+│   └── factures/
 ├── data/
-│   ├── raw/                    # Données brutes (ne jamais modifier)
-│   │   ├── 2-Referentiels-Ateliers-Michel.xlsx
-│   │   └── 01-Tableurs-de-Bruno/
-│   │       ├── SUIVI DEVIS 2026 v3 FINAL (2).xlsx
-│   │       └── planning poses 2026.xlsx
-│   └── clean/                  # Données nettoyées (sorties)
-│       ├── *.csv               # Fichiers CSV
-│       └── base.db             # Base SQLite consolidée
-├── features/
-│   ├── nettoyage_referentiel.py    # Nettoyage des règles RGE, accords, produits
-│   ├── nettoyage_devis.py          # Nettoyage des devis + ligne_devis
-│   ├── nettoyage_poses.py          # Nettoyage du planning des poses
-│   ├── sql.py                      # Requêtes SQL de test
-│   └── alertes.py                  # Alertes consolidées (accords, poses)
-└── README.md                       # Ce fichier
+│   ├── referentiels/        référentiel Excel (produits, règles RGE/TVA, accords)   à copier, jamais sur GitHub
+│   ├── raw/                 données brutes du kit                                   à copier, jamais sur GitHub
+│   ├── exemples/            exemples de démonstration du pré-devis                  versionné
+│   ├── clean/               sorties des scripts + base.db                           ignoré
+│   └── factures-local/      factures déposées depuis l'appli                        ignoré
+├── requirements.txt
+└── .env.example             variables d'environnement à copier en .env
 ```
 
-## 🚀 Étapes pour Créer la Base de Données
-
-### 1. Préparation des données source
-
-Les fichiers source doivent être dans `data/raw/` :
-
 ```
-data/raw/
-├── 2-Referentiels-Ateliers-Michel.xlsx
-│   ├── Onglet 1 : Grille_Tarifs_Fournisseurs (produits)
-│   ├── Onglet 2 : Regles_RGE_2026
-│   └── Onglet 3 : Accords_Fournisseurs
-│
-└── 01-Tableurs-de-Bruno/
-    ├── SUIVI DEVIS 2026 v3 FINAL (2).xlsx
-    │   └── Onglet 1 : [première feuille] (avec header=1)
-    │
-    └── planning poses 2026.xlsx
-        └── Onglet 1 : planning poses (avec header=1)
+navigateur ──► /                 frontend/index.html
+           ──► /pre-devis/       frontend/pre-devis/      ──► /api/pre-devis/*  ──► Groq (extraction) · Whisper (dictée)
+           ──► /factures/        frontend/factures/       ──► /api/factures/*   ──► Tesseract (OCR)
+scripts    ──► python -m backend.donnees.*                ──► data/clean/base.db ◄── alertes, tableau de bord
 ```
 
-**⚠️ Important :** Ne pas modifier `data/raw/` directement. Ces fichiers sont la source de vérité.
+## Récupérer les données (à la main)
 
-### 2. Exécuter les nettoyages (ordre important)
+Règle de l'équipe : **aucun fichier de données ne va sur GitHub**, seuls les dossiers existent (`.gitkeep`). Chacun copie le kit `Pack-Marine-Michel-MD5` (posé à côté du dépôt) :
 
-**Étape 1 : Nettoyage du référentiel**
+```powershell
+Copy-Item ..\Pack-Marine-Michel-MD5\2-Referentiels-Ateliers-Michel.xlsx data\referentiels\
+Copy-Item -Recurse ..\Pack-Marine-Michel-MD5\3-Donnees-Ateliers-Michel-FICTIF\* data\raw\
+```
+
+Sans le référentiel, le pré-devis ne démarre pas et les tests échouent.
+
+## Installer
+
+Python 3.11 ou plus. Depuis la racine du projet.
+
+PowerShell (Windows) :
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env      # puis mettre la clé Groq dans .env
+```
+
+Bash (macOS, Linux) :
 ```bash
-python features/nettoyage_referentiel.py
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env             # puis mettre la clé Groq dans .env
 ```
 
-Crée dans `data/clean/` et `base.db` :
-- `categorie_regle.csv` → table `categorie_regle`
-- `accord_fournisseur.csv` → table `accord_fournisseur`
-- `regle_rge.csv` → table `regle_rge`
-- `produit.csv` → table `produit`
+Le module factures a besoin de [Tesseract](https://github.com/tesseract-ocr/tesseract) installé sur la machine (ce n'est pas un paquet pip).
 
-**Étape 2 : Nettoyage des devis**
+## Lancer
+
 ```bash
-python features/nettoyage_devis.py
+python -m uvicorn backend.main:app --reload
 ```
 
-Crée dans `data/clean/` et `base.db` :
-- `devis.csv` → table `devis` (95 devis, 0 date NULL, 12 clients distincts)
-- `ligne_devis.csv` → table `ligne_devis` (produits éclatés, 8 types)
+Puis <http://127.0.0.1:8000> (accueil), `/pre-devis/`, `/factures/` et `/docs` (documentation de l'API).
 
-**Étape 3 : Nettoyage du planning des poses**
+## Construire la base de données
+
+Dans cet ordre, depuis la racine :
 ```bash
-python features/nettoyage_poses.py
+python -m backend.donnees.nettoyage_referentiel
+python -m backend.donnees.nettoyage_devis
+python -m backend.donnees.nettoyage_poses
+python -m backend.donnees.nettoyage_compta
+python -m backend.alertes.alertes                 # affiche les alertes
+python -m backend.tableau_de_bord.indicateurs     # affiche les indicateurs
 ```
 
-Crée dans `data/clean/` et `base.db` :
-- `planning_pose.csv` → table `planning_pose` (planning détaillé, écarts calculés)
+Détail des tables et des transformations : [backend/donnees/README.md](backend/donnees/README.md).
 
-### 3. Résultat : Base Consolidée
+## Tester
 
-`data/clean/base.db` contient maintenant **7 tables** :
-
-| Table | Lignes | Colonnes | Rôle |
-|-------|--------|----------|------|
-| `categorie_regle` | 7 | (categorie_produit, id_regle) | Mapping catégories → règles RGE |
-| `accord_fournisseur` | ~15 | (fournisseur, remise %, date fin, actif) | Accords commerciaux |
-| `regle_rge` | ~15 | (id_regle, seuil Uw, TVA, majorations) | Règles d'éligibilité RGE |
-| `produit` | ~200 | (ref_produit, fournisseur, prix, Uw, etc.) | Catalogue produits |
-| `devis` | 95 | (num_devis, date, client, montant, TVA, statut) | Suivi des devis |
-| `ligne_devis` | ~200 | (num_devis, produit) | Produits par devis |
-| `planning_pose` | ~300 | (date, equipe, client, heures prévues/réelles, écart) | Planning des poses |
-
-## 🔍 Tester et Analyser
-
-### Requêtes SQL de test
 ```bash
-python features/sql.py
+python -m unittest discover -s backend/tests -t . -v
 ```
 
-Affiche des requêtes de test (produits, devis, prix remisés).
+## Documentation des modules
 
-### Alertes consolidées
-```bash
-python features/alertes.py
-```
+- [Pré-devis](backend/pre_devis/README.md)
+- [Factures fournisseurs](backend/factures/README.md)
+- [Données](backend/donnees/README.md)
 
-Affiche :
-- 📛 Accords expirés ou inactifs
-- ⏰ Accords expirés dans 30 jours
-- 📦 Produits avec accord expiré
-- ⏱️ Poses avec dépassement de temps
-- 📊 Analyse des causes de dépassement
+## Limites connues
 
-## 📋 Transformations Appliquées
-
-### Nettoyage du Référentiel
-- Numériques : "1 470,00 €" → 1470.0, "2,5 h" → 2.5
-- Dates : jour en premier, défaut année 2026
-- Pourcentages : "5,5%" → 5.5
-- Booléens : "Oui"/"Non" → True/False
-- Noms colonnes : snake_case
-- Espaces : strip sur toutes les colonnes
-
-### Nettoyage des Devis
-- Num devis : "D2", "D2026-034" → "D2026-XXX" (3 chiffres)
-- Dates : formats mixtes → "AAAA-MM-JJ"
-- Client : casse normalisée (titre si majuscules)
-- Montant : suppression €, espaces
-- Statut : normalisation (signé, envoyé, relancé, brouillon, perdu)
-- Doublons : suppression automatique (sauf "doublon ?")
-
-### Nettoyage des Poses
-- Semaine : "S2" → 2
-- Jour : normalisation (lundi, mardi, mercredi, jeudi, vendredi)
-- Date pose : reconstruction depuis semaine ISO + jour
-- Heures : float, vide → NULL (jamais 0)
-- Écart % : (réelles - prévues) / prévues × 100, arrondi 1 décimale
-
-## ⚠️ Notes Importantes
-
-1. **Pas de modification manuelle** : toutes les données passent par les scripts
-2. **Valeurs illisibles** : deviennent NULL + avertissement (jamais inventées)
-3. **Dates jour-en-premier** : format "JJ/MM" ou "JJ-MM" accepté
-4. **SQLite** : base légère, idéale pour les requêtes analytiques
-5. **CSV export** : chaque table est aussi sauvegardée en CSV pour Excel
-
-## 🛠️ Dépendances
-
-- `pandas` : manipulation de données
-- `openpyxl` : lecture Excel
-- `sqlite3` : base de données (inclus Python)
-
-Installation :
-```bash
-pip install pandas openpyxl
-```
-
-## 📞 Questions ?
-
-Consulte les docstrings des fonctions pour plus de détails.
+- Le pré-devis validé est affiché dans la page mais n'est pas encore enregistré.
+- La dictée télécharge le modèle Whisper « small » au premier usage (plusieurs centaines de Mo).
+- L'OCR des factures utilise le modèle anglais de Tesseract (`-l eng`).
+- Aucune authentification pour l'instant.

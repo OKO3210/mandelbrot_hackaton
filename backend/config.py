@@ -1,11 +1,16 @@
-"""Chemins communs à tout le backend.
+"""Configuration commune à tout le backend : chemins et variables d'environnement.
 
 Un seul endroit dit où sont les données : chaque module importe ses chemins d'ici.
 """
 
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 RACINE = Path(__file__).resolve().parents[1]
+
+# Lit .env à la racine s'il existe. Une variable déjà définie (Render, terminal) reste prioritaire.
+load_dotenv(RACINE / ".env")
 
 DATA = RACINE / "data"
 RAW = DATA / "raw"
