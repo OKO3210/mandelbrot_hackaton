@@ -3,23 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord · Ateliers Michel</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/dashboard.js"></script>
   <link rel="stylesheet" href="/chatbot/woody.css">
   <script src="/chatbot/woody.js" defer></script>
-  <title>Copilote · Ateliers Michel</title>
-  <style>
-    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172e28; background: #f4f3ec; }
-    main { max-width: 40rem; margin: 3rem auto; padding: 0 1.25rem; }
-    a { display: block; padding: 1rem 1.25rem; margin: .75rem 0; border: 1px solid #c9d3cc; border-radius: .75rem; background: white; color: inherit; text-decoration: none; }
-    a:hover { border-color: #216148; }
-  </style>
 </head>
 <body>
   <main>
-    <h1>Copilote · Ateliers Michel</h1>
-    <nav>
-      <a href="/pre-devis/">Pré-devis</a>
-      <a href="/factures/">Factures fournisseurs</a>
-    </nav>
+    <div class="page-head">
+      <h1>Tableau de bord</h1>
+      <div class="actions">
+        <div class="select"><span data-icon="calendar"></span><select id="period" aria-label="Période"></select><span data-icon="down"></span></div>
+        <a class="button" href="/pre-devis/"><span data-icon="plus"></span>Nouveau pré-devis</a>
+      </div>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <section class="metrics" id="metrics" aria-label="Indicateurs de l’atelier"></section>
+    <div class="overview">
+      <section class="panel graph">
+        <div class="section-head">
+          <h2>Chiffre d’affaires</h2>
+          <div class="select small"><select id="group" aria-label="Regrouper par"><option value="1">Mensuel</option><option value="3">Trimestriel</option></select><span data-icon="down"></span></div>
+        </div>
+        <div class="legend"><span>Facturé</span><span>Devis signés</span></div>
+        <div id="chart"></div>
+      </section>
+      <section class="panel watch">
+        <div class="section-head"><h2>À surveiller</h2><a href="/alertes/" class="more">Tout voir <span data-icon="arrow"></span></a></div>
+        <div id="watchlist">Chargement…</div>
+      </section>
+    </div>
+    <section class="panel table-panel">
+      <div class="section-head"><h2>Derniers devis</h2><a id="all" href="/devis/" class="more">Voir tous les devis <span data-icon="arrow"></span></a></div>
+      <div class="scroll" id="recent"></div>
+    </section>
+  </main>
     <button class="woody-launcher" id="woody-open" type="button" aria-controls="woody-panel" aria-expanded="false">
       <img src="/chatbot/woody-repond.png" alt="" width="42" height="42">
       <span>Parler à Woody</span>
@@ -57,6 +77,5 @@
         </div>
       </form>
     </section>
-  </main>
 </body>
 </html>

@@ -1,216 +1,216 @@
-"""Alertes sur les accords fournisseurs et les poses.
+"""Alertes du copilote : accords fournisseurs, devis, poses, comptabilité.
 
-Ce module centralise toutes les alertes critiques pour le suivi du projet :
-- Accords fournisseurs : expirés, bientôt expirés, produits sans accord
-- Poses : dépassements de temps de réalisation
+Chaque alerte est une requête SQL paramétrée sur la base nettoyée (data/clean/base.db).
+toutes_les_alertes() les renvoie toutes au même format, pour l'API et la page :
+    {code, titre, niveau, nombre, action, lignes}
+
+`aujourd_hui` peut être fixé (tests, démo) ; par défaut c'est la date du jour.
 
 Lancement :
     python -m backend.alertes.alertes   (depuis la racine du projet)
 """
 
-from datetime import datetime, timedelta
+import json
+from datetime import date, timedelta
 
 import pandas as pd
-import sqlite3
 
 from backend.config import BASE
+from backend.donnees.sql import execute_query
 
 DATABASE = BASE
 
+NIVEAUX = ("critique", "attention", "info")
 
-def execute_query(query, params=(), base=DATABASE):
-    """Exécute une requête SQL sur la base et renvoie un DataFrame."""
-    with sqlite3.connect(base) as connexion:
-        return pd.read_sql(query, connexion, params=params)
+
+def _jour(aujourd_hui=None, decalage=0):
+    """Date ISO (AAAA-MM-JJ) d'aujourd'hui, décalée de `decalage` jours."""
+    return ((aujourd_hui or date.today()) + timedelta(days=decalage)).isoformat()
 
 
 # =============================================================================
-# ALERTES SUR LES ACCORDS FOURNISSEURS
+# ACCORDS FOURNISSEURS
 # =============================================================================
 
-def accords_expires(base=DATABASE):
-    """
-    Accords expirés ou inactifs.
+def accords_expires(base=DATABASE, aujourd_hui=None):
+    """Accords expirés ou désactivés : renouveler l'accord ou changer de fournisseur.
 
-    Sert à : identifier les fournisseurs avec lesquels on n'a plus d'accord
-    (date expirée ou accord désactivé). Utile pour négocier un renouvellement
-    ou chercher un autre fournisseur.
-
-    Retourne : fournisseur, remise %, date fin, jours depuis expiration (négatif).
+    Retourne : fournisseur, remise %, date fin, jours restants (négatif = expiré).
     """
-    aujourd_hui = datetime.now().strftime("%Y-%m-%d")
-    query = f"""
-    SELECT fournisseur, remise_negociee_pct as remise, date_fin_accord as date_fin,
-           CAST((julianday(date(date_fin_accord)) - julianday('{aujourd_hui}')) AS INTEGER) as jours_restants
+    jour = _jour(aujourd_hui)
+    query = """
+    SELECT fournisseur, remise_negociee_pct AS remise, date(date_fin_accord) AS date_fin,
+           CAST(julianday(date(date_fin_accord)) - julianday(?) AS INTEGER) AS jours_restants
     FROM accord_fournisseur
-    WHERE date(date_fin_accord) < '{aujourd_hui}' OR accord_actif = 0
+    WHERE date(date_fin_accord) < ? OR accord_actif = 0
     ORDER BY date_fin_accord
     """
-    return execute_query(query, base=base)
+    return execute_query(query, params=(jour, jour), base=base)
 
 
-def accords_bientot_expires(jours=30, base=DATABASE):
+def accords_bientot_expires(jours=30, base=DATABASE, aujourd_hui=None):
+    """Accords actifs qui expirent dans les `jours` prochains jours : préparer la renégociation.
+
+    Retourne : fournisseur, remise %, date fin, jours restants.
     """
-    Accords actifs expirés dans les N prochains jours.
-
-    Sert à : anticiper les renouvellements de contrats. Permet de démarrer
-    les négociations avant que l'accord ne s'arrête.
-
-    Retourne : fournisseur, remise %, date fin, jours avant expiration.
-    """
-    aujourd_hui = datetime.now().strftime("%Y-%m-%d")
-    limite = (datetime.now() + timedelta(days=jours)).strftime("%Y-%m-%d")
-    query = f"""
-    SELECT fournisseur, remise_negociee_pct as remise, date_fin_accord as date_fin,
-           CAST((julianday(date(date_fin_accord)) - julianday('{aujourd_hui}')) AS INTEGER) as jours_restants
+    jour, limite = _jour(aujourd_hui), _jour(aujourd_hui, jours)
+    query = """
+    SELECT fournisseur, remise_negociee_pct AS remise, date(date_fin_accord) AS date_fin,
+           CAST(julianday(date(date_fin_accord)) - julianday(?) AS INTEGER) AS jours_restants
     FROM accord_fournisseur
-    WHERE accord_actif = 1 AND date(date_fin_accord) BETWEEN '{aujourd_hui}' AND '{limite}'
+    WHERE accord_actif = 1 AND date(date_fin_accord) BETWEEN ? AND ?
     ORDER BY date_fin_accord
     """
-    return execute_query(query, base=base)
+    return execute_query(query, params=(jour, jour, limite), base=base)
 
 
-def produits_accord_expire(jours=30, base=DATABASE):
-    """
-    Produits dont l'accord fournisseur est expiré ou expire bientôt.
-
-    Sert à : voir QUELS PRODUITS sont affectés par un accord qui va expirer.
-    Utile pour prioriser les renouvellements (si c'est un produit clé, urgent).
+def produits_accord_expire(jours=30, base=DATABASE, aujourd_hui=None):
+    """Produits dont l'accord fournisseur est expiré, désactivé ou expire bientôt.
 
     Retourne : ref_produit, designation, fournisseur, remise %, date fin, statut.
     """
-    aujourd_hui = datetime.now().strftime("%Y-%m-%d")
-    limite = (datetime.now() + timedelta(days=jours)).strftime("%Y-%m-%d")
-    query = f"""
-    SELECT P.ref_produit, P.designation, P.fournisseur, A.remise_negociee_pct as remise,
-           A.date_fin_accord as date_fin,
+    jour, limite = _jour(aujourd_hui), _jour(aujourd_hui, jours)
+    query = """
+    SELECT P.ref_produit, P.designation, P.fournisseur, A.remise_negociee_pct AS remise,
+           date(A.date_fin_accord) AS date_fin,
            CASE
-               WHEN date(A.date_fin_accord) < '{aujourd_hui}' THEN 'EXPIRE'
-               WHEN date(A.date_fin_accord) <= '{limite}' THEN 'BIENTOT'
-           END as statut
+               WHEN date(A.date_fin_accord) < ? THEN 'EXPIRE'
+               WHEN A.accord_actif = 0 THEN 'INACTIF'
+               ELSE 'BIENTOT'
+           END AS statut
     FROM produit P
-    LEFT JOIN accord_fournisseur A ON P.fournisseur = A.fournisseur
-    WHERE (date(A.date_fin_accord) < '{aujourd_hui}' OR A.accord_actif = 0)
-       OR (date(A.date_fin_accord) BETWEEN '{aujourd_hui}' AND '{limite}' AND A.accord_actif = 1)
-    ORDER BY A.date_fin_accord
+    JOIN accord_fournisseur A ON P.fournisseur = A.fournisseur
+    WHERE date(A.date_fin_accord) < ? OR A.accord_actif = 0
+       OR (A.accord_actif = 1 AND date(A.date_fin_accord) BETWEEN ? AND ?)
+    ORDER BY A.date_fin_accord, P.ref_produit
     """
-    return execute_query(query, base=base)
+    return execute_query(query, params=(jour, jour, jour, limite), base=base)
 
 
 # =============================================================================
-# ALERTES SUR LES POSES
+# DEVIS
+# =============================================================================
+
+def devis_sans_reponse(jours=10, base=DATABASE, aujourd_hui=None):
+    """Devis envoyés ou relancés depuis au moins `jours` jours, sans réponse : relancer.
+
+    Retourne : n° devis, date, client, ville, montant, statut, relance, remarque,
+               jours sans réponse. Les plus anciens d'abord.
+    """
+    jour, limite = _jour(aujourd_hui), _jour(aujourd_hui, -jours)
+    query = """
+    SELECT num_devis, date_devis, client, ville, montant, statut, relance, remarque,
+           CAST(julianday(?) - julianday(date_devis) AS INTEGER) AS jours_sans_reponse
+    FROM devis
+    WHERE statut IN ('envoyé', 'relancé') AND date(date_devis) <= ?
+    ORDER BY date_devis
+    """
+    return execute_query(query, params=(jour, limite), base=base)
+
+
+# =============================================================================
+# POSES
 # =============================================================================
 
 def poses_depassees(tolerance_pct=10, base=DATABASE):
-    """
-    Poses où les heures réelles dépassent les heures prévues.
+    """Poses dont les heures réelles dépassent les prévues de plus de `tolerance_pct` %.
 
-    Sert à : identifier les chantiers qui ont pris plus de temps que prévu.
-    Utile pour analyser les causes (client absent, travail plus complexe, etc.)
-    et affiner les estimations futures.
-
-    Retourne : date, equipe, client, lieu, ouvrage, heures prévues/réelles,
-               écart %, cause (note). Triées par écart décroissant.
+    Retourne : date, équipe, client, ville, ouvrage, heures prévues/réelles, écart %, cause.
     """
-    query = f"""
+    query = """
     SELECT date_pose, equipe, client, ville, ouvrage, heures_prevues,
            heures_reelles, ecart_pct, note
     FROM planning_pose
-    WHERE heures_reelles IS NOT NULL AND ecart_pct > {tolerance_pct}
+    WHERE heures_reelles IS NOT NULL AND ecart_pct > ?
     ORDER BY ecart_pct DESC
     """
-    return execute_query(query, base=base)
+    return execute_query(query, params=(tolerance_pct,), base=base)
 
 
 def depassements_par_cause(tolerance_pct=10, base=DATABASE):
-    """
-    Analyse les causes des dépassements de temps (groupé par note).
-
-    Sert à : identifier les patterns : certaines causes (client absent, SAV...)
-    reviennent-elles souvent ? Permet de mieux estimer ou de prévenir.
-
-    Retourne : cause (note), nb de poses dépassées, écart moyen %.
-    """
-    query = f"""
-    SELECT note, COUNT(*) as nb_poses, ROUND(AVG(ecart_pct), 1) as ecart_moyen
+    """Causes des dépassements de pose, regroupées : nombre de poses et écart moyen %."""
+    query = """
+    SELECT note AS cause, COUNT(*) AS nb_poses, ROUND(AVG(ecart_pct), 1) AS ecart_moyen
     FROM planning_pose
-    WHERE heures_reelles IS NOT NULL AND ecart_pct > {tolerance_pct}
+    WHERE heures_reelles IS NOT NULL AND ecart_pct > ?
     GROUP BY note
     ORDER BY nb_poses DESC
+    """
+    return execute_query(query, params=(tolerance_pct,), base=base)
+
+
+# =============================================================================
+# COMPTABILITÉ
+# =============================================================================
+
+def ecritures_compta_anomalies(base=DATABASE):
+    """Écritures comptables signalées au nettoyage (aucun montant, débit et crédit remplis…)."""
+    query = """
+    SELECT date_ecriture, journal, piece, libelle, client, debit, credit, anomalie
+    FROM ecriture_compta
+    WHERE anomalie IS NOT NULL AND anomalie <> ''
+    ORDER BY date_ecriture
     """
     return execute_query(query, base=base)
 
 
 # =============================================================================
-# AFFICHAGE PRINCIPAL
+# FORMAT COMMUN
+# =============================================================================
+
+def _lignes(tableau):
+    """DataFrame → liste de dicts compatible JSON (NaN → None)."""
+    return json.loads(tableau.to_json(orient="records", force_ascii=False))
+
+
+def toutes_les_alertes(jours_accord=30, jours_devis=10, tolerance_pct=10,
+                       base=DATABASE, aujourd_hui=None):
+    """Toutes les alertes au même format : {code, titre, niveau, nombre, action, lignes}."""
+    definitions = [
+        ("accords_expires", "Accords fournisseurs expirés ou inactifs", "critique",
+         "Renouveler l'accord ou changer de fournisseur.",
+         accords_expires(base=base, aujourd_hui=aujourd_hui)),
+        ("accords_bientot_expires", f"Accords qui expirent dans les {jours_accord} jours", "attention",
+         "Préparer la renégociation avant l'échéance.",
+         accords_bientot_expires(jours_accord, base=base, aujourd_hui=aujourd_hui)),
+        ("produits_accord_expire", "Produits touchés par un accord expiré ou bientôt expiré", "attention",
+         "Vérifier la remise appliquée à ces produits dans les devis.",
+         produits_accord_expire(jours_accord, base=base, aujourd_hui=aujourd_hui)),
+        ("devis_sans_reponse", f"Devis sans réponse depuis {jours_devis} jours ou plus", "attention",
+         "Relancer le client.",
+         devis_sans_reponse(jours_devis, base=base, aujourd_hui=aujourd_hui)),
+        ("ecritures_compta_anomalies", "Écritures comptables à corriger", "attention",
+         "Corriger l'écriture avec le cabinet comptable.",
+         ecritures_compta_anomalies(base=base)),
+        ("poses_depassees", f"Poses dépassées de plus de {tolerance_pct} %", "info",
+         "Analyser les causes et ajuster les temps de pose du catalogue.",
+         poses_depassees(tolerance_pct, base=base)),
+        ("causes_depassement", "Causes des dépassements de pose", "info",
+         "Traiter d'abord les causes les plus fréquentes.",
+         depassements_par_cause(tolerance_pct, base=base)),
+    ]
+    return [
+        {"code": code, "titre": titre, "niveau": niveau, "nombre": len(tableau),
+         "action": action, "lignes": _lignes(tableau)}
+        for code, titre, niveau, action, tableau in definitions
+    ]
+
+
+# =============================================================================
+# AFFICHAGE
 # =============================================================================
 
 def main():
-    """Affiche tous les alertes."""
-
-    print("\n" + "=" * 80)
-    print("ALERTES - ACCORDS FOURNISSEURS")
-    print("=" * 80)
-
-    # Accords expirés
-    print("\n📛 ACCORDS EXPIRÉS OU INACTIFS")
-    print("-" * 80)
-    print("⚠️  Fournisseurs avec lesquels on n'a plus d'accord (expiré ou désactivé).")
-    print("   Action : renouveler l'accord ou trouver un autre fournisseur.\n")
-    exp = accords_expires()
-    if len(exp) > 0:
-        print(exp)
-    else:
-        print("✅ Aucun accord expiré.")
-
-    # Accords bientôt expirés
-    print("\n⏰ ACCORDS EXPIRÉS DANS LES 30 JOURS")
-    print("-" * 80)
-    print("⚠️  Fournisseurs dont l'accord arrive à expiration.")
-    print("   Action : préparer la négociation du renouvellement.\n")
-    bientot = accords_bientot_expires()
-    if len(bientot) > 0:
-        print(bientot)
-    else:
-        print("✅ Aucun accord n'expire dans les 30 jours.")
-
-    # Produits affectés
-    print("\n📦 PRODUITS AVEC ACCORD EXPIRÉ OU BIENTÔT EXPIRÉ")
-    print("-" * 80)
-    print("⚠️  Liste des produits concernés par une expiration d'accord.")
-    print("   Action : prioriser selon l'importance du produit.\n")
-    prod = produits_accord_expire()
-    if len(prod) > 0:
-        print(prod)
-    else:
-        print("✅ Aucun produit affecté.")
-
-    # Poses dépassées
-    print("\n" + "=" * 80)
-    print("ALERTES - POSES")
-    print("=" * 80)
-
-    print("\n⏱️ POSES AVEC DÉPASSEMENT DE TEMPS (> 10%)")
-    print("-" * 80)
-    print("⚠️  Chantiers ayant pris plus de temps que prévu.")
-    print("   Action : analyser les causes, affiner les estimations.\n")
-    poses = poses_depassees()
-    if len(poses) > 0:
-        print(poses)
-    else:
-        print("✅ Aucune pose dépassée (> 10%).")
-
-    # Causes des dépassements
-    print("\n📊 ANALYSE DES CAUSES DE DÉPASSEMENT")
-    print("-" * 80)
-    print("⚠️  Raisons des dépassements, regroupées et statistiques.")
-    print("   Action : adresser les causes fréquentes.\n")
-    causes = depassements_par_cause()
-    if len(causes) > 0:
-        print(causes)
-    else:
-        print("✅ Pas de cause enregistrée.")
-
+    """Affiche toutes les alertes dans le terminal."""
+    for alerte in toutes_les_alertes():
+        print("\n" + "=" * 80)
+        print(f"[{alerte['niveau'].upper()}] {alerte['titre']} : {alerte['nombre']}")
+        print(f"Action : {alerte['action']}")
+        print("-" * 80)
+        if alerte["nombre"]:
+            print(pd.DataFrame(alerte["lignes"]).to_string(index=False))
+        else:
+            print("Rien à signaler.")
     print("\n" + "=" * 80)
 
 
