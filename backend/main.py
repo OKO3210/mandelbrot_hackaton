@@ -10,6 +10,7 @@ pour que les routes /api passent toujours avant les fichiers statiques.
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from backend.chatbot.api import router as woody_router
 from backend.config import FRONTEND
 from backend.factures.api import router as factures_router
 from backend.pre_devis.api import router as pre_devis_router
@@ -18,5 +19,6 @@ app = FastAPI(title="Ateliers Michel — Copilote")
 
 app.include_router(pre_devis_router)
 app.include_router(factures_router)
+app.include_router(woody_router)
 
 app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

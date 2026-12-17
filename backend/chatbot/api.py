@@ -1,0 +1,148 @@
+"""Questions sur les produits et les règles du référentiel de l’atelier."""
+
+import re
+from typing import Literal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from ..config import EXEMPLES
+from ..pre_devis.api import PRODUITS, REGLES
+from ..pre_devis.extraction import Extraction
+from ..pre_devis.rapprochement import DIMENSIONS, famille_produit, rechercher_produit
+from ..pre_devis.referentiel import texte_normalise
+from ..pre_devis.tva import ContexteTva, expliquer_reference_manquante, proposer_tva
+
+router = APIRouter(prefix="/api/woody", tags=["Woody"])
+
+
+class Question(BaseModel):
+    texte: str = Field(min_length=1, max_length=500)
+    reference: str | None = Field(default=None, max_length=100)
+    contexte: ContexteTva = Field(default_factory=ContexteTva)
+
+
+CHAMPS_PRODUIT = {
+    "prix": (r"prix|tarifs?|cout|combien coute", "Prix de vente de base HT", "prix_vente_ht", " €"),
+    "dimensions": (r"dimensions?|mesures?|largeur|hauteur|cotes?|format", "Dimensions standard", "dimensions", ""),
+    "fournisseur": (r"fournisseurs?|fabricant|marque", "Fournisseur", "fournisseur", ""),
+    "pose": (r"temps de pose|duree de pose|combien d.heures|heures de pose", "Temps de pose", "heures_pose", " h"),
+    "uw": (r"uw|coefficient thermique", "Uw", "uw", " W/m²K"),
+    "sw": (r"sw|facteur solaire", "Sw", "sw", ""),
+    "ud": (r"ud", "Ud", "ud", " W/m²K"),
+    "delta_r": (r"delta ?r|resistance thermique", "ΔR", "delta_r", " m²K/W"),
+}
+
+
+class Reponse(BaseModel):
+    statut: Literal["reponse", "precision", "hors_sujet"]
+    texte: str
+    sources: list[str] = Field(default_factory=list)
+    references: list[str] = Field(default_factory=list)
+
+
+def cite_produit(produit) -> str:
+    source = f"Référentiel · Grille_Tarifs_Fournisseurs · {produit.reference}"
+    return f"{source} · {produit.source}" if produit.source else source
+
+
+def cite_regle(regle) -> str:
+    source = f"Référentiel · Regles_RGE_2026 · {regle.code}"
+    return f"{source} · {regle.source}" if regle.source else source
+
+
+@router.post("/question")
+def repondre(question: Question) -> Reponse:
+    texte = texte_normalise(question.texte)
+    demande_tva = bool(re.search(r"\b(tva|taxe|taxation|taux reduit)\b", texte))
+    champs = [
+        (libelle, attribut, unite)
+        for motif, libelle, attribut, unite in CHAMPS_PRODUIT.values()
+        if re.search(rf"\b(?:{motif})\b", texte)
+    ]
+    codes = [code for code in REGLES if re.search(rf"(?<![\w-]){re.escape(code.casefold())}(?![\w-])", texte)]
+    if len(codes) == 1 and not re.search(r"\bgaudin\b", texte):
+        regle = REGLES[codes[0]]
+        taux = format(regle.taux_tva, "f").replace(".", ",")
+        return Reponse(statut="reponse", texte=f"Règle {regle.code}, taux de {taux} %. {regle.condition}",
+                       sources=[cite_regle(regle)])
+
+    contexte_note = {}
+    sources = []
+    description = texte
+    categorie = None
+    cote = DIMENSIONS.search(texte)
+    dimensions = cote.group().strip() if cote else None
+    reference_note = None
+    if re.search(r"\bgaudin\b", texte):
+        chantier = Extraction.model_validate_json((EXEMPLES / "exemple-gaudin.json").read_text(encoding="utf-8"))
+        famille = famille_produit(texte)
+        ouvrages = [ligne for ligne in chantier.lignes if famille and famille_produit(ligne.description) == famille]
+        if len(ouvrages) != 1:
+            noms = ", ".join(ligne.description for ligne in chantier.lignes)
+            return Reponse(statut="precision", texte=f"Quel ouvrage veux-tu vérifier chez les Gaudin ? La note mentionne {noms}.", sources=["Note de chantier Gaudin · exemple du kit"])
+        ligne = ouvrages[0]
+        description = ligne.description
+        categorie = ligne.categorie
+        dimensions = dimensions or ligne.dimensions
+        reference_note = ligne.reference_suggeree
+        contexte_note = dict(
+            usage_local=ligne.usage_local, nature_travaux=ligne.nature_travaux,
+            porte_exterieure=ligne.porte_exterieure, annee_achevement=chantier.annee_achevement,
+            date_achevement=chantier.date_achevement,
+        )
+        sources.append("Note de chantier Gaudin · exemple du kit")
+
+    references_citees = [
+        ref for ref in PRODUITS
+        if re.search(rf"(?<![\w-]){re.escape(ref.casefold())}(?![\w-])", texte)
+    ]
+    reference = question.reference or (references_citees[0] if len(references_citees) == 1 else None)
+    produit = PRODUITS.get(reference) if reference else None
+    if not reference and not references_citees and (dimensions or (champs and famille_produit(description))):
+        produit = rechercher_produit(PRODUITS, categorie=categorie, description=description,
+                                     dimensions=dimensions, reference_dans_note=reference_note)
+    references = [p.reference for p in PRODUITS.values()
+                  if not categorie or texte_normalise(p.categorie) == texte_normalise(categorie)]
+    if len(references_citees) > 1 and not question.reference:
+        return Reponse(statut="precision", texte="Choisis la référence que tu veux vérifier en premier.",
+                       references=[ref for ref in references_citees if ref in references])
+    if not demande_tva and not champs and not produit:
+        return Reponse(statut="hors_sujet", texte="Je peux chercher une référence, un tarif, des dimensions, des caractéristiques ou une règle de TVA. Quel produit ou quelle règle veux-tu vérifier ?")
+    if produit and produit.reference not in references:
+        return Reponse(statut="precision", texte="Cette référence ne correspond pas à la catégorie de l’ouvrage. Choisis une référence adaptée.",
+                       sources=sources, references=references)
+    if not produit:
+        suggestion = expliquer_reference_manquante(categorie, dimensions, PRODUITS)
+        return Reponse(statut="precision", texte=f"{suggestion.motif} Confirme les dimensions et choisis la référence correspondante.",
+                       sources=[*sources, "Référentiel · Grille_Tarifs_Fournisseurs"], references=references)
+
+    if not demande_tva:
+        valeurs = []
+        for libelle, attribut, unite in champs or [
+            ("Référence", "reference", ""), ("Dimensions standard", "dimensions", ""),
+            ("Fournisseur", "fournisseur", ""), ("Prix de vente de base HT", "prix_vente_ht", " €"),
+        ]:
+            valeur = getattr(produit, attribut)
+            affichage = "non renseigné dans le référentiel" if valeur is None or valeur == "" else f"{valeur}{unite}"
+            valeurs.append(f"{libelle} — {affichage}")
+        return Reponse(statut="reponse", texte=f"{produit.designation} ({produit.reference}). " + " · ".join(valeurs),
+                       sources=[*sources, cite_produit(produit)])
+
+    contexte = ContexteTva(**(contexte_note | question.contexte.model_dump(exclude_none=True)))
+    decision = proposer_tva(produit, contexte, REGLES)
+    sources.append(cite_produit(produit))
+    if decision.regle is None:
+        return Reponse(statut="precision", texte=" ".join(filter(None, (decision.motif, decision.action))),
+                       sources=sources, references=references)
+
+    regle = decision.regle
+    sources.append(cite_regle(regle))
+    taux = format(regle.taux_tva, "f").replace(".", ",")
+    details = [decision.motif.rstrip(".")]
+    if contexte.annee_achevement and contexte.usage_local == "logement":
+        details.append(f"logement achevé en {contexte.annee_achevement}")
+    if produit.uw is not None and regle.code in {"RGE-BAIE-02", "RGE-FEN-01"}:
+        details.append(f"Uw {produit.uw} pour un seuil {regle.seuil}")
+    precision = f" La note indique « {dimensions} ». Ce taux vaut pour la référence {produit.reference} ({produit.dimensions}) à condition qu’elle corresponde bien à la pose." if reference and dimensions else ""
+    return Reponse(statut="reponse", texte=f"TVA proposée de {taux} % pour {produit.designation}. {', '.join(details)}.{precision}", sources=sources)
