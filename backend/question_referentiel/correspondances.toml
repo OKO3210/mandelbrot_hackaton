@@ -1,0 +1,118 @@
+# Correspondances du référentiel : ce que l'Excel écrit en texte, transcrit ici en valeurs.
+#
+# Source : 2-Referentiels-Ateliers-Michel.xlsx, onglet Regles_RGE_2026.
+# Le chargement vérifie que chaque seuil ci-dessous est bien celui écrit dans la colonne
+# Seuil_Technique_Uw de l'Excel : en cas d'écart, il s'arrête au lieu de charger.
+# Le code ne contient aucun taux ni seuil : ils viennent de l'Excel et de ce fichier.
+
+# Un accord qui se termine dans ce nombre de jours est signalé.
+jours_alerte_expiration = 30
+
+# Fournisseurs qui sont une fabrication de l'atelier : ils n'ont pas d'accord commercial.
+fabrication_interne = ["Atelier Michel (Fabrication)"]
+
+# Rôle des deux règles de TVA hors RGE dans l'ordre de décision.
+[tva]
+regle_taux_normal = "TVA-NEUF-AGENC-06"   # agencement, local professionnel, logement de 2 ans ou moins
+regle_renovation = "TVA-RENO-STD-05"      # logement de plus de 2 ans, seuil RGE non respecté
+
+# Catégorie de produit (colonne Categorie de Grille_Tarifs_Fournisseurs)
+#   regle : règle rattachée à la catégorie (relation S_APPLIQUE_A)
+#   type_performance : ce que contient la colonne Coef_Uw_Thermique pour cette catégorie
+[categories."Fenêtres Alu"]
+regle = "RGE-FEN-01"
+type_performance = "Uw"
+
+[categories."Fenêtres PVC"]
+regle = "RGE-FEN-01"
+type_performance = "Uw"
+
+[categories."Fenêtres Bois"]
+regle = "RGE-FEN-01"
+type_performance = "Uw"
+
+[categories."Baies Vitrées"]
+regle = "RGE-BAIE-02"
+type_performance = "Uw"
+
+[categories."Portes d'entrée"]
+regle = "RGE-PORTE-03"
+type_performance = "Ud"        # la colonne s'appelle Coef_Uw mais contient un Ud
+
+[categories."Volets Roulants"]
+regle = "RGE-VOLET-04"
+type_performance = "DeltaR"    # la colonne contient une résistance Delta R, pas un Uw
+
+[categories."Agencement sur mesure"]
+regle = "TVA-NEUF-AGENC-06"    # pas de mesure thermique
+
+# Règles (colonne Code_Regle de Regles_RGE_2026)
+#   type : eligibilite_rge, tva_defaut ou majoration
+#   seuil, operateur : condition sur la performance du produit (règles RGE seulement)
+#   reserves : conditions de la règle que le référentiel ne permet pas de vérifier.
+#              Affichées avec la réponse, elles ne la bloquent pas.
+[regles.RGE-FEN-01]
+type = "eligibilite_rge"
+seuil = 1.30
+operateur = "<="
+reserves = [
+    "Facteur solaire Sw >= 0,3 exigé par la règle, absent du référentiel : à vérifier sur la fiche fabricant.",
+    "La règle vise le remplacement de fenêtres existantes : à confirmer pour ce chantier.",
+]
+
+[regles.RGE-BAIE-02]
+type = "eligibilite_rge"
+seuil = 1.40
+operateur = "<="
+reserves = [
+    "La règle vise le remplacement de baies existantes : à confirmer pour ce chantier.",
+]
+
+[regles.RGE-PORTE-03]
+type = "eligibilite_rge"
+seuil = 1.40
+operateur = "<="
+reserves = [
+    "La règle vise une porte d'entrée donnant sur l'extérieur : à confirmer pour ce chantier.",
+]
+
+[regles.RGE-VOLET-04]
+type = "eligibilite_rge"
+seuil = 0.22
+operateur = ">"                # strictement supérieur : 0,22 ne suffit pas
+
+[regles.TVA-RENO-STD-05]
+type = "tva_defaut"
+
+[regles.TVA-NEUF-AGENC-06]
+type = "tva_defaut"
+
+# Les majorations concernent le temps de pose. Leur colonne Taux_TVA (5,5 %) n'est pas chargée :
+# elles ne servent jamais à déterminer une TVA.
+[regles.MAJ-CHNT-DEPOSE-07]
+type = "majoration"
+
+[regles.MAJ-CHNT-ACCES-08]
+type = "majoration"
+
+[regles.MAJ-CHNT-CENTRE-09]
+type = "majoration"
+
+# Mots de la question qui valent un usage (comparés sans casse ni accents).
+[usage]
+habitation = ["maison", "appartement", "logement", "habitation"]
+professionnel = ["local professionnel", "professionnel"]
+
+# Appels au LLM (Groq, offre gratuite : 10 requêtes/minute, 100/jour, 8 000 tokens/minute).
+#   requetes_par_minute, tokens_par_minute : limites sur les 60 dernières secondes ; un appel
+#     part tout de suite tant qu'elles ne sont pas atteintes, attend seulement sinon
+#   tentatives, attente_secondes : nouvelles tentatives si Groq répond quand même 429
+#   tours_max : appels au LLM au plus par question (chaque tour est une requête)
+#   effort_raisonnement : low, medium ou high (gpt-oss) ; low économise les tokens
+[llm]
+requetes_par_minute = 10
+tokens_par_minute = 8000
+tentatives = 4
+attente_secondes = 5
+tours_max = 4
+effort_raisonnement = "low"
