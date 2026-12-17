@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catalogue · Ateliers Michel</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/records.js"></script>
+</head>
+<body>
+  <main>
+    <div class="page-head">
+      <h1>Catalogue</h1>
+      <a class="button" href="/pre-devis/"><span data-icon="plus"></span>Nouveau pré-devis</a>
+    </div>
+    <section class="panel table-panel" data-view="catalogue">
+      <div class="filters">
+        <input id="filter" type="search" placeholder="Référence, produit ou fournisseur…" aria-label="Rechercher dans la liste">
+        <select id="category" aria-label="Tous les fournisseurs"><option value="">Tous les fournisseurs</option></select>
+        <select id="dates" aria-label="Période" hidden><option value="">Toutes les périodes</option></select>
+        <small id="count" role="status"></small>
+      </div>
+      <div class="scroll" id="results">Chargement…</div>
+    </section>
+  </main>
+</body>
+</html>
