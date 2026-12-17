@@ -6,9 +6,9 @@ from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from pre_devis.api import DONNEES, PRODUITS, Exemple, chiffrage, exemple
-from pre_devis.calcul import PreDevis
-from pre_devis.extraction import ExtractionIndisponible, extraire, rapprocher_catalogue
+from backend.pre_devis.api import DONNEES, PRODUITS, Exemple, chiffrage, exemple
+from backend.pre_devis.calcul import PreDevis
+from backend.pre_devis.extraction import ExtractionIndisponible, extraire, rapprocher_catalogue
 
 
 class TestRapprochement(unittest.TestCase):
@@ -83,7 +83,7 @@ class TestRapprochement(unittest.TestCase):
             yield BytesIO(json.dumps({"choices": [{"message": {"content": contenu}}]}).encode())
 
         with patch.dict("os.environ", {"GROQ_API_KEY": " test\n"}), patch(
-            "pre_devis.extraction.urlopen", reponse_ia
+            "backend.pre_devis.extraction.urlopen", reponse_ia
         ):
             resultat = extraire(demo.note, PRODUITS)
         self.assertEqual(resultat.lignes[0].reference_suggeree, "KL-BAIE-ALU-02")
@@ -111,7 +111,7 @@ class TestRapprochement(unittest.TestCase):
                 contenu = demo.extraction.model_dump_json()
                 reponse = BytesIO(json.dumps({"choices": [{"message": {"content": contenu}}]}).encode())
                 with patch.dict("os.environ", {"GROQ_API_KEY": "test"}), patch(
-                    "pre_devis.extraction.urlopen", return_value=reponse
+                    "backend.pre_devis.extraction.urlopen", return_value=reponse
                 ):
                     resultat = extraire(f"{debut} {fin}", PRODUITS)
                 self.assertEqual(len(resultat.lignes), nombre)
@@ -137,7 +137,7 @@ class TestRapprochement(unittest.TestCase):
                 corps = json.dumps({"error": {"code": code, "message": "CONTENU NON PUBLIC"}})
                 erreur = HTTPError("https://api.groq.com", statut, "erreur", None, BytesIO(corps.encode()))
                 with patch.dict("os.environ", {"GROQ_API_KEY": "test"}), patch(
-                    "pre_devis.extraction.urlopen", side_effect=erreur
+                    "backend.pre_devis.extraction.urlopen", side_effect=erreur
                 ), self.assertRaises(ExtractionIndisponible) as obtenu:
                     extraire("Note fictive pour tester le diagnostic.", PRODUITS)
                 message = str(obtenu.exception)
@@ -149,12 +149,12 @@ class TestRapprochement(unittest.TestCase):
     def test_refus_non_json_ne_conclut_pas_a_un_blocage_du_modele(self):
         erreur = HTTPError("https://api.groq.com", 403, "erreur", None, BytesIO(b"<html>Forbidden</html>"))
         with patch.dict("os.environ", {"GROQ_API_KEY": "test"}), patch(
-            "pre_devis.extraction.urlopen", side_effect=erreur
+            "backend.pre_devis.extraction.urlopen", side_effect=erreur
         ), self.assertRaisesRegex(ExtractionIndisponible, "réponse non JSON.*HTTP 403"):
             extraire("Note fictive pour tester le diagnostic.", PRODUITS)
 
     def test_connexion_groq_indisponible(self):
         with patch.dict("os.environ", {"GROQ_API_KEY": "test"}), patch(
-            "pre_devis.extraction.urlopen", side_effect=URLError("hors ligne")
+            "backend.pre_devis.extraction.urlopen", side_effect=URLError("hors ligne")
         ), self.assertRaisesRegex(ExtractionIndisponible, "n’a pas pu joindre Groq"):
             extraire("Note fictive pour tester la connexion.", PRODUITS)
