@@ -3,59 +3,70 @@
 Bruno pose une question en français sur la TVA, un produit, une règle ou un accord fournisseur.
 L'API répond et cite sa source.
 
-**Principe :** le LLM comprend la question et rédige la réponse. Il ne décide jamais d'un taux,
-d'un seuil ou d'un accord : ces réponses viennent du graphe Neo4j et de fonctions Python testées.
+**Principe :** le LLM comprend la question et en extrait les demandes. Il ne rédige pas la réponse
+et ne décide jamais d'un taux, d'un seuil ou d'un accord : le code décide, à partir du graphe Neo4j
+et de fonctions Python testées, puis écrit lui-même la réponse.
 
 ## Fonctionnement
 
 ```
-question ──► LLM (Groq) ──────► choisit un outil, recopie des mots de la question
+question ──► LLM (Groq), 1 seul appel ──► interroger_referentiel(demandes = [
+                                             {sujet: tva,    produit, bâtiment, usage},
+                                             {sujet: accord, fournisseur, date}, …])
+                                    │        (passages recopiés tels quels de la question)
+                                    ▼
+          code : vérifie chaque passage ── recherche plein texte ── graphe Neo4j ── règles métier
                                     │
-                 ┌──────────────────┼────────────────────┬───────────────────┐
-           chercher_produit   determiner_tva       consulter_accords     lire_regle
-                 │                  │                    │                   │
-                 └───── recherche plein texte ── graphe Neo4j ── règles métier (fonctions pures)
-                                    │
-             résultats des outils : statut, sources, réserves, taux autorisés, faits
-                                    │
-question ◄── réponse ◄── contrôles du code ◄── texte rédigé par le LLM
+                                    ▼
+question ◄── réponse écrite par le code : une phrase par sujet, statut, sources, réserves
 ```
 
 | Fichier | Rôle |
 |---|---|
-| `correspondances.toml` | Seuils, catégories, réserves, délai d'alerte : ce que l'Excel écrit en texte, transcrit en valeurs. À relire. |
+| `correspondances.toml` | Seuils, catégories, réserves, délai d'alerte, mots qui désignent un bâtiment : ce que l'Excel écrit en texte, transcrit en valeurs. À relire. |
 | `excel.py` | Lit les 3 onglets et vérifie que chaque seuil de la config est bien celui de l'Excel. |
 | `chargement.py` | Charge l'Excel dans Neo4j (MERGE, relançable) et crée l'index plein texte. |
 | `graphe.py` | Connexion et requêtes Cypher écrites d'avance, toujours paramétrées. |
 | `regles.py` | TVA et accords : fonctions pures, sans base, sans LLM, sans date implicite. |
-| `faits.py` | Âge du logement et usage à partir des faits extraits de la question. |
+| `faits.py` | Âge du bâtiment, usage et date demandée, à partir des passages recopiés de la question. |
 | `recherche.py` | Des mots de Bruno aux références produit (index plein texte). |
-| `outils.py` | Les 4 outils du LLM : exécution et remplissage des sources et réserves. |
-| `llm.py` | Appels à Groq : espacement, nouvelles tentatives, quota du jour, comptage des requêtes. |
-| `agent.py` | Boucle LLM ↔ outils, puis contrôles finaux. |
+| `outils.py` | L'outil unique du LLM, l'exécution de chaque demande et la phrase écrite pour chaque type de réponse. |
+| `llm.py` | Appels à Groq : compteur sur 60 s, nouvelles tentatives, quota du jour, comptage des requêtes. |
+| `agent.py` | Un appel au LLM, puis assemblage de la réponse. |
 | `api.py` | `POST /api/referentiel/question` et `GET /health`. |
 
 ### Ce que le code garantit, quoi que dise le LLM
 
-- **Le statut** vient des résultats des outils. Sans résultat d'outil, la réponse est `non_trouve`,
-  avec un message fixe, sans culture générale.
-- **Les sources et les réserves** sont remplies par le code, jamais par le LLM.
-- **Les taux cités** (`5,5 %`, `15 %`…) doivent provenir d'un outil. Sinon, le texte du LLM est
-  remplacé par le résumé écrit par le code.
-- **Les faits retenus** (« logement de 1978, habitation ») sont rappelés dans la réponse.
+- **Le texte affiché est écrit par le code**, à partir des seuls résultats : taux, règle, faits
+  retenus, accords, remises, dates, produits. Le texte libre du LLM n'est jamais montré : il ne peut
+  ni citer une mauvaise règle, ni inventer une remise, ni obéir à une consigne glissée dans la question.
+- **Un seul appel au LLM par question**, même quand la question porte sur plusieurs sujets (TVA et
+  remise, par exemple) : une phrase par sujet.
+- **Le statut** est le plus prudent des résultats (`precision_requise`, puis `donnee_manquante`, puis
+  `repondu`). Sans demande exploitable, la réponse est `non_trouve`, avec un message fixe.
+- **Les sources et les réserves** sont remplies par le code.
 - **Plusieurs produits possibles :** on demande lequel, sauf si la décision (taux, règle, réserves)
-  est la même pour tous. Pour une demande de choix, les références sont toujours citées.
+  est la même pour tous.
 
-### Âge du logement et usage
+### Âge du bâtiment, usage et date
 
-Le LLM recopie une année, un âge ou un mot de la question. Il ne conclut jamais « plus de 2 ans ».
-Le code :
-1. vérifie que le nombre ou le mot figure bien dans la question, sinon il l'ignore ;
-2. calcule l'écart avec la date du jour : 3 ans ou plus = plus de 2 ans, 0 ou 1 = 2 ans ou moins,
+Le LLM recopie des passages exacts de la question. Il ne conclut jamais « plus de 2 ans ». Le code :
+1. vérifie que chaque passage figure dans la question, sinon il l'ignore ;
+2. ne retient une année ou un âge que s'il est rattaché à un bâtiment : « maison de 1978 »,
+   « appartement construit en 1978 », « construit en 1978 », « extension de 2026 », « maison de
+   40 ans ». Jamais « 1978 fenêtres », « posée en 1995 » ou « devis de 2019 » (liste des mots dans
+   `correspondances.toml`, section `[batiment]`) ;
+3. calcule l'écart avec la date du jour : 3 ans ou plus = plus de 2 ans, 0 ou 1 = 2 ans ou moins,
    2 = on demande une précision ;
-3. traduit « maison », « appartement », « logement », « habitation » par habitation ;
-4. donne la priorité aux champs de la requête (`logement_plus_de_2_ans`, `usage`). Si ces champs
-   contredisent la question, il demande une précision.
+4. deux années de construction différentes : il demande laquelle correspond à l'endroit des
+   travaux, sans donner de taux ;
+5. traduit « maison », « appartement », « logement », « habitation » par habitation ; tant que
+   l'usage est inconnu, il écrit « bâtiment de 1980 », pas « logement de 1980 » ;
+6. donne la priorité aux champs de la requête (`logement_plus_de_2_ans`, `usage`). Si ces champs
+   contredisent la question, il demande une précision ;
+7. pour un accord, convertit la date recopiée (« le 15 janvier », « 15/01/2027 », « 2027-01-15 »).
+   Sans année, c'est la prochaine occurrence : « le 15 janvier », dit en décembre 2026, veut dire
+   2027. Date incomprise : il demande une précision au lieu de répondre pour aujourd'hui.
 
 ### Ordre de décision de la TVA
 
@@ -119,12 +130,12 @@ python -m uvicorn backend.main:app --reload           # API sur http://127.0.0.1
 Tests :
 
 ```bash
-python -m pytest -m "not groq"                        # tout sauf l'appel réel : 183 tests, ~5 s
+python -m pytest -m "not groq"                        # tout sauf l'appel réel : 212 tests, ~5 s
 python -m pytest -m "not neo4j and not groq"          # sans réseau
-python -m pytest -m groq -s                           # le test réel avec Groq (2 à 4 requêtes)
+python -m pytest -m groq -s                           # le test réel avec Groq (1 requête)
 ```
 
-Essai réel sur 10 questions types (vrai Groq, vraie base, environ 20 requêtes) :
+Essai réel sur 17 questions, dont 7 pièges (vrai Groq, vraie base, une requête par question) :
 
 ```bash
 python -m evaluation.essai_reel            # toutes les questions
@@ -139,6 +150,10 @@ défaut) plafonne les requêtes d'un lancement.
 pendant l'essai, sur ces mêmes questions** (schéma des outils qui refusait `null`, date de fin et
 compte des accords transmis au LLM). Ce n'est donc pas une évaluation indépendante : elle reste à
 faire sur des questions que le module n'a jamais vues (`evaluation/evaluation_ab.py`).
+
+**Questions pièges (11 à 17), même jour, après le passage à une réponse écrite par le code :** 7 justes
+sur 7, là encore **après des corrections apportées pendant l'essai, sur ces mêmes questions** (champs
+de l'outil rendus obligatoires, catégories du catalogue listées dans la description du produit).
 
 Évaluation A/B (référentiel entier dans le prompt, contre ce module), à lancer quand
 `evaluation/questions.csv` existe :
@@ -161,13 +176,12 @@ Les valeurs vont dans `.env`, exclu de Git. `.env.example` donne les noms, sans 
 ## Limites connues
 
 - **Quota Groq (offre gratuite, `openai/gpt-oss-120b`) :** 10 requêtes par minute, 100 par jour,
-  8 000 tokens par minute. Une question coûte 1 à 4 requêtes (un tour par outil, puis la
-  rédaction) : environ 25 à 50 questions par jour. Le pré-devis utilise la même clé avec un autre
+  8 000 tokens par minute. Une question coûte une seule requête : environ 100 questions par jour. Le pré-devis utilise la même clé avec un autre
   modèle (`openai/gpt-oss-20b`) ; la documentation de Groq dit que les limites s'appliquent « au
   niveau de l'organisation » mais les donne modèle par modèle, sans dire si les deux modèles
   partagent le quota du jour. Un compteur sur les 60 dernières secondes laisse partir les appels
   tout de suite et ne fait attendre que si 10 requêtes ou 8 000 tokens sont déjà atteints : une
-  question prend en général 1 à 4 s, plus en cas de rafale. Limite par minute atteinte quand
+  question prend en général moins de 2 s, plus en cas de rafale. Limite par minute atteinte quand
   même : attente puis nouvel essai. Quota du jour épuisé : erreur 503 « Quota du jour Groq épuisé ».
 
 - **Accords :** pas d'historique, un seul accord par fournisseur (identifiant = nom du fournisseur).
@@ -178,22 +192,30 @@ Les valeurs vont dans `.env`, exclu de Git. `.env.example` donne les noms, sans 
 - **Conditions non vérifiables :** Sw ≥ 0,3, remplacement d'un élément existant, porte donnant sur
   l'extérieur. Elles sont signalées en réserve, pas vérifiées.
 - **Recherche par mots-clés :** elle trouve les mots du catalogue (désignation, référence,
-  catégorie, fournisseur). Un synonyme absent du catalogue ne trouve rien : pas de recherche
-  sémantique, le mode hybride avec embeddings a été abandonné.
+  catégorie, fournisseur). Quand le nom d'une catégorie correspond, seuls ses produits sont gardés
+  (« baie » ne propose pas le volet « bloc-baie »). Un synonyme absent du catalogue ne trouve rien :
+  pas de recherche sémantique, le mode hybride avec embeddings a été abandonné.
+- **Extraction par le LLM :** il peut reformuler au lieu de recopier. Observé en réel : pour « une
+  bibliothèque sur mesure », il a envoyé « Agencement sur mesure » ; la réponse a alors porté sur les
+  deux agencements (même taux, donc juste, mais moins précise). S'il omet le produit, le code demande
+  « De quel produit s'agit-il ? ».
+- **Bâtiment :** une année n'est retenue qu'après un des mots de `[batiment]`, à trois mots au plus
+  (« maison individuelle construite en 1978 »). Une tournure plus éloignée est ignorée, et l'âge est
+  alors demandé.
+- **Dates d'accord :** formats compris : « 15 janvier », « 1er mars 2027 », « 15/01 », « 15/01/2027 »,
+  « 2027-01-15 », « aujourd'hui ». « Dans trois semaines » ou « à Noël » donnent une demande de précision.
 - **Âge du logement :** seuls une année ou un âge chiffrés sont compris. « Maison ancienne » ne
   suffit pas et donne une demande de précision. Le calcul se fait en années civiles, à la date du
   serveur.
-- **Contrôle des taux :** il porte sur les nombres suivis de `%`. Un taux écrit en toutes lettres
-  n'est pas contrôlé.
-- **Plusieurs outils pour une même question :** le statut retenu est le plus prudent :
+- **Plusieurs sujets dans une même question :** le statut retenu est le plus prudent :
   `precision_requise`, puis `donnee_manquante`, puis `repondu`.
-- **`chercher_produit` :** il renvoie tous les produits trouvés. L'obligation de demander lequel
+- **Demande « produit » :** elle renvoie tous les produits trouvés. L'obligation de demander lequel
   ne s'applique qu'à la TVA.
 - **Prix :** ils ne sont pas transmis au LLM, le calcul de prix est hors périmètre.
 - **Référentiel relu à chaque question :** c'est adapté à 14 produits, à revoir pour un gros
   catalogue.
-- **Réponses du LLM :** elles ne sont pas déterministes. Un seul test les vérifie réellement (marqué
-  `groq`) ; l'essai réel a servi à corriger le module, l'évaluation indépendante est à venir.
+- **Analyse par le LLM :** elle n'est pas déterministe. Un seul test la vérifie réellement (marqué
+  `groq`) ; les essais réels ont servi à corriger le module, l'évaluation indépendante est à venir.
 - **Syntaxe Neo4j :** `db.index.fulltext.queryNodes` fonctionne mais est signalé comme déprécié
   par AuraDB (Cypher 25), au profit de la clause `SEARCH`. Le pilote affiche un avertissement à
   chaque recherche. À migrer quand la syntaxe `SEARCH` du plein texte aura été vérifiée.
