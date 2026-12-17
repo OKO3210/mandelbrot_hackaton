@@ -26,7 +26,7 @@ from fastapi.testclient import TestClient
 from backend.config import CLEAN, RACINE
 from backend.main import app
 from backend.question_referentiel import api, llm
-from backend.question_referentiel.agent import comparable
+from backend.question_referentiel.regles import normaliser
 from backend.question_referentiel.excel import ONGLET_ACCORDS, ONGLET_PRODUITS, ONGLET_REGLES
 from backend.question_referentiel.modeles import Referentiel
 from backend.question_referentiel.regles import nombre_fr
@@ -35,6 +35,13 @@ QUESTIONS = RACINE / "evaluation" / "questions.csv"
 SORTIE = CLEAN / "evaluation_ab.jsonl"
 BUDGET = int(os.environ.get("ESSAI_BUDGET", 40))      # requêtes Groq au plus pour ce lancement
 POURCENT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
+
+
+def comparable(texte: str) -> str:
+    """Sans casse ni accents, tirets typographiques ramenés au tiret simple."""
+    for tiret in "‐‑‒–—":
+        texte = texte.replace(tiret, "-")
+    return normaliser(texte)
 
 
 # --- Version A : consigne et référentiel en texte -------------------------------------------
@@ -187,7 +194,6 @@ def main() -> None:
     au = date.today()
     correspondances = api.obtenir_correspondances()
     appeler = api.obtenir_llm(correspondances)
-    tours_max = correspondances["llm"]["tours_max"]
     referentiel = api.graphe_partage().referentiel()
     consigne = consigne_a(referentiel, correspondances, au)
     enregistrees = deja_posees()
@@ -198,7 +204,7 @@ def main() -> None:
     lignes = []
     try:
         for numero, q in enumerate(questions, 1):
-            for version, cout_max in (("A", 1), ("B", tours_max)):
+            for version, cout_max in (("A", 1), ("B", 1)):          # une requête par question et par version
                 cle = (version, q["question"])
                 if cle not in enregistrees:
                     if llm.requetes_utilisees()["requetes"] + cout_max > BUDGET:
