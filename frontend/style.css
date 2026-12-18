@@ -482,3 +482,55 @@ input[aria-invalid="true"],select[aria-invalid="true"] {border-color:#b42318;bac
   [data-view="liste"] td:nth-child(2) {grid-area:2/2;font-weight:400;text-align:right}
   [data-view="liste"] td:nth-child(n+4):not(:last-child) {display:none}
 }
+
+/* Devis : bouton Filtres, panneau et étiquettes des filtres actifs */
+#ouvrir-filtres {gap:7px}
+#ouvrir-filtres[aria-expanded="true"] {background:#eef4f0;border-color:#b9d3c5;color:var(--green)}
+.nb-filtres {min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--green);color:#fff;font-size:11.5px;font-weight:650;display:inline-grid;place-items:center}
+.panneau-filtres {display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px 18px;padding:18px 23px 20px;border-top:1px solid var(--line);background:#fbfbf8;animation:apparait .2s ease-out}
+.panneau-filtres[hidden] {display:none}
+.panneau-filtres label {font-size:12.5px;color:var(--muted);margin:0}
+.panneau-filtres select,.panneau-filtres input {width:100%;margin-top:5px;color:var(--ink)}
+.panneau-filtres fieldset {grid-column:1/-1;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.panneau-filtres legend {font-size:12.5px;color:var(--muted);margin-bottom:7px}
+.panneau-filtres .choix {display:flex;flex-wrap:wrap;gap:8px}
+.panneau-filtres .puce {display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer;color:var(--ink)}
+.panneau-filtres .puce input {width:auto;margin:0;accent-color:var(--green)}
+.panneau-filtres .puce:has(input:checked) {border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+.panneau-filtres .puce small {color:var(--muted)}
+.panneau-filtres .actions {grid-column:1/-1;justify-content:flex-end;margin:0}
+.filtres-actifs {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 23px 14px}
+.filtres-actifs[hidden] {display:none}
+.etiquette {min-height:0;padding:4px 10px;gap:6px;border-radius:999px;background:#eef4f0;color:var(--green);border:1px solid #cfe1d6;font-size:12.5px;font-weight:550}
+.etiquette span {font-size:15px;line-height:1}
+.etiquette:hover:not(:disabled) {background:#e0ece5;color:var(--forest)}
+.filtres-actifs .effacer {font-size:12.5px;color:var(--muted);text-decoration:underline}
+
+/* Pré-devis : retour visuel de la validation */
+#approval.est-valide {border-color:#9fcbb3;background:linear-gradient(#f3faf6,#fff 60%)}
+dialog.valide {width:min(430px,92vw);text-align:center;padding:30px 28px 24px}
+dialog.valide[open] {animation:valide-entree .35s cubic-bezier(.2,.9,.3,1.2)}
+.valide .coche {width:74px;height:74px;margin:0 auto 10px;display:block}
+.valide .coche circle {fill:#e4f4eb;stroke:#237352;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:trace .6s ease-out forwards}
+.valide .coche path {fill:none;stroke:#237352;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:trace .35s .5s ease-out forwards}
+.valide h2 {font-family:Georgia,"Times New Roman",serif;font-size:25px;font-weight:500;color:var(--forest);margin:0}
+.valide-client {color:var(--muted);margin:4px 0 16px}
+dialog .valide-recap {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.valide-recap div {padding:10px 6px;border:1px solid var(--line);border-radius:12px;background:#fbfbf8}
+.valide-recap dt,.valide-recap dd {border:0;padding:0}
+.valide-recap dt {font-size:11.5px;color:var(--muted);font-weight:500}
+.valide-recap dd {margin:2px 0 0;font-weight:650}
+.valide-ttc {display:flex;justify-content:space-between;align-items:baseline;padding:12px 16px;border-radius:12px;background:#e4f4eb;color:#18392f;margin:0}
+.valide-ttc strong {font-size:22px}
+.valide-quand {font-size:12.5px;color:var(--muted);margin:12px 0 2px}
+.valide-rappel {font-size:12.5px;color:#996120;margin:0 0 16px}
+.valide .actions {justify-content:center}
+@keyframes valide-entree {from {opacity:0;transform:scale(.92)} to {opacity:1;transform:none}}
+@media(max-width:720px) {
+  .panneau-filtres {grid-template-columns:1fr 1fr;padding:16px}
+  .panneau-filtres .actions {justify-content:stretch}
+  .panneau-filtres .actions button {flex:1}
+  .filtres-actifs {padding:0 16px 12px}
+  #ouvrir-filtres {padding-inline:12px}
+}
+@media(prefers-reduced-motion:reduce) {.valide .coche circle,.valide .coche path {stroke-dashoffset:0}}

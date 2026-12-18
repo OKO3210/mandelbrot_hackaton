@@ -6,6 +6,7 @@ const verifications = new Map();
 let revision = 0;
 let busy = false;
 let estimation = null;
+let clientCourant = "";
 let autoPriceTimer = null;
 
 // Attend la fin de la saisie et garde le calcul manuel disponible.
@@ -75,6 +76,7 @@ function buttons() {
   const ttcComplet = estimation?.total_ttc != null;
   const dejaValide = estimation?.statut === "validé";
   byId("approval").hidden = verifications.size === 0;
+  byId("approval").classList.toggle("est-valide", dejaValide);
   byId("approve").disabled = busy || !toutesVerifiees || !ttcComplet || dejaValide;
   for (const { confirmation, product } of verifications.values()) {
     confirmation.disabled = busy || !product.value;
@@ -362,6 +364,7 @@ function showExtraction(extraction) {
   byId("context").replaceChildren();
   byId("annee-achevement").value = extraction.annee_achevement ?? "";
   byId("date-achevement").value = extraction.date_achevement ?? "";
+  clientCourant = extraction.client || "";
   if (extraction.client) node("p", `Client · ${extraction.client}`, byId("context"));
   if (extraction.contraintes.length) {
     const list = node("ul", "", byId("context"));
@@ -467,6 +470,21 @@ async function price(approve = false) {
     for (const text of sources.keys()) node("p", text, list);
   }
   updateSteps();
+}
+
+// Retour visuel de la validation : coche animée et récapitulatif. Rien n'est enregistré en base.
+function celebrerValidation(quote) {
+  const lignes = quote.lignes.length;
+  const ht = quote.sous_total_ht_lignes_chiffrees;
+  byId("valide-client").textContent = clientCourant ? `Client · ${clientCourant}` : "";
+  byId("valide-ouvrages").textContent = `${lignes} ouvrage${lignes > 1 ? "s" : ""}`;
+  byId("valide-ht").textContent = euros.format(ht);
+  byId("valide-tva").textContent = euros.format(quote.total_ttc - ht);
+  byId("valide-ttc").textContent = euros.format(quote.total_ttc);
+  const maintenant = new Date();
+  byId("valide-quand").textContent = `Validé le ${maintenant.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`
+    + ` à ${maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+  byId("valide").showModal();
 }
 
 async function showExample(cas, titre) {
@@ -684,7 +702,14 @@ run(async () => {
   }));
   byId("add").addEventListener("click", () => addLine());
   byId("price").addEventListener("click", () => run(() => price()));
-  byId("approve").addEventListener("click", () => run(() => price(true)));
+  byId("approve").addEventListener("click", () => run(async () => {
+    await price(true);
+    if (estimation?.statut === "validé") celebrerValidation(estimation);
+  }));
+  byId("valide-voir").addEventListener("click", () => {
+    byId("valide").close();
+    byId("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   byId("note").addEventListener("input", clearPrice);
   for (const id of ["annee-achevement", "date-achevement"]) {
     byId(id).addEventListener("input", () => {
