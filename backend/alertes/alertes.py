@@ -5,6 +5,7 @@ toutes_les_alertes() les renvoie toutes au même format, pour l'API et la page :
     {code, titre, niveau, nombre, action, lignes}
 
 `aujourd_hui` peut être fixé (tests, démo) ; par défaut c'est la date du jour.
+L'API passe la date de référence (fin des données du kit), voir backend.donnees.sql.
 
 Lancement :
     python -m backend.alertes.alertes   (depuis la racine du projet)
@@ -91,21 +92,55 @@ def produits_accord_expire(jours=30, base=DATABASE, aujourd_hui=None):
 # DEVIS
 # =============================================================================
 
-def devis_sans_reponse(jours=10, base=DATABASE, aujourd_hui=None):
-    """Devis envoyés ou relancés depuis au moins `jours` jours, sans réponse : relancer.
+def devis_sans_reponse(jours=10, jours_abandon=90, base=DATABASE, aujourd_hui=None):
+    """Devis envoyés ou relancés depuis `jours` à `jours_abandon` jours, sans réponse : relancer.
 
+    Au-delà de `jours_abandon` jours, ce n'est plus une relance : voir devis_sans_nouvelles().
     Retourne : n° devis, date, client, ville, montant, statut, relance, remarque,
                jours sans réponse. Les plus anciens d'abord.
     """
-    jour, limite = _jour(aujourd_hui), _jour(aujourd_hui, -jours)
+    jour, limite, abandon = _jour(aujourd_hui), _jour(aujourd_hui, -jours), _jour(aujourd_hui, -jours_abandon)
     query = """
     SELECT num_devis, date_devis, client, ville, montant, statut, relance, remarque,
            CAST(julianday(?) - julianday(date_devis) AS INTEGER) AS jours_sans_reponse
     FROM devis
-    WHERE statut IN ('envoyé', 'relancé') AND date(date_devis) <= ?
+    WHERE statut IN ('envoyé', 'relancé') AND date(date_devis) <= ? AND date(date_devis) >= ?
     ORDER BY date_devis
     """
-    return execute_query(query, params=(jour, limite), base=base)
+    return execute_query(query, params=(jour, limite, abandon), base=base)
+
+
+def devis_sans_nouvelles(jours_abandon=90, base=DATABASE, aujourd_hui=None):
+    """Devis envoyés ou relancés depuis plus de `jours_abandon` jours : rappeler une dernière fois ou classer perdu.
+
+    Retourne les mêmes colonnes que devis_sans_reponse(), les plus anciens d'abord.
+    """
+    jour, abandon = _jour(aujourd_hui), _jour(aujourd_hui, -jours_abandon)
+    query = """
+    SELECT num_devis, date_devis, client, ville, montant, statut, relance, remarque,
+           CAST(julianday(?) - julianday(date_devis) AS INTEGER) AS jours_sans_reponse
+    FROM devis
+    WHERE statut IN ('envoyé', 'relancé') AND date(date_devis) < ?
+    ORDER BY date_devis
+    """
+    return execute_query(query, params=(jour, abandon), base=base)
+
+
+def devis_en_double(base=DATABASE):
+    """Devis probablement en double : même client, même ouvrage, même montant.
+
+    Retourne : le premier devis (n°, date, statut) et l'autre devis (n°, date, statut).
+    Souvent un ancien devis resté « envoyé » alors que le nouveau est signé.
+    """
+    query = """
+    SELECT a.num_devis, a.date_devis, a.statut, a.client, a.objet, a.montant,
+           b.num_devis AS autre_devis, b.date_devis AS date_autre, b.statut AS statut_autre
+    FROM devis a
+    JOIN devis b ON a.client = b.client AND a.objet = b.objet AND a.montant = b.montant
+                AND a.num_devis < b.num_devis
+    ORDER BY a.num_devis
+    """
+    return execute_query(query, base=base)
 
 
 # =============================================================================
@@ -139,6 +174,38 @@ def depassements_par_cause(tolerance_pct=10, base=DATABASE):
     return execute_query(query, params=(tolerance_pct,), base=base)
 
 
+def ouvrages_sous_estimes(tolerance_pct=10, base=DATABASE):
+    """Ouvrages dont l'écart moyen de pose dépasse `tolerance_pct` % : leur temps catalogue est trop court.
+
+    Retourne : ouvrage, poses (avec heures réelles), poses dépassées, écart moyen %, heures en plus.
+    """
+    query = """
+    SELECT ouvrage, COUNT(*) AS nb_poses, SUM(ecart_pct > ?) AS nb_depassees,
+           ROUND(AVG(ecart_pct), 1) AS ecart_moyen,
+           ROUND(SUM(heures_reelles - heures_prevues), 1) AS heures_en_plus
+    FROM planning_pose
+    WHERE heures_reelles IS NOT NULL
+    GROUP BY ouvrage
+    HAVING AVG(ecart_pct) > ?
+    ORDER BY ecart_moyen DESC
+    """
+    return execute_query(query, params=(tolerance_pct, tolerance_pct), base=base)
+
+
+def poses_sans_heures_reelles(base=DATABASE, aujourd_hui=None):
+    """Poses passées dont les heures réelles n'ont pas été saisies.
+
+    Retourne : date, équipe, client, ville, ouvrage, heures prévues, note.
+    """
+    query = """
+    SELECT date_pose, equipe, client, ville, ouvrage, heures_prevues, note
+    FROM planning_pose
+    WHERE heures_reelles IS NULL AND date(date_pose) <= ?
+    ORDER BY date_pose
+    """
+    return execute_query(query, params=(_jour(aujourd_hui),), base=base)
+
+
 # =============================================================================
 # COMPTABILITÉ
 # =============================================================================
@@ -163,7 +230,7 @@ def _lignes(tableau):
     return json.loads(tableau.to_json(orient="records", force_ascii=False))
 
 
-def toutes_les_alertes(jours_accord=30, jours_devis=10, tolerance_pct=10,
+def toutes_les_alertes(jours_accord=30, jours_devis=10, tolerance_pct=10, jours_abandon=90,
                        base=DATABASE, aujourd_hui=None):
     """Toutes les alertes au même format : {code, titre, niveau, nombre, action, lignes}."""
     definitions = [
@@ -176,18 +243,30 @@ def toutes_les_alertes(jours_accord=30, jours_devis=10, tolerance_pct=10,
         ("produits_accord_expire", "Produits touchés par un accord expiré ou bientôt expiré", "attention",
          "Vérifier la remise appliquée à ces produits dans les devis.",
          produits_accord_expire(jours_accord, base=base, aujourd_hui=aujourd_hui)),
-        ("devis_sans_reponse", f"Devis sans réponse depuis {jours_devis} jours ou plus", "attention",
-         "Relancer le client.",
-         devis_sans_reponse(jours_devis, base=base, aujourd_hui=aujourd_hui)),
+        ("devis_sans_reponse", f"Devis à relancer : sans réponse depuis {jours_devis} à {jours_abandon} jours",
+         "attention", "Relancer le client.",
+         devis_sans_reponse(jours_devis, jours_abandon, base=base, aujourd_hui=aujourd_hui)),
+        ("devis_sans_nouvelles", f"Devis sans nouvelles depuis plus de {jours_abandon} jours", "attention",
+         "Rappeler le client une dernière fois ou classer le devis perdu.",
+         devis_sans_nouvelles(jours_abandon, base=base, aujourd_hui=aujourd_hui)),
+        ("devis_en_double", "Devis probablement en double", "info",
+         "Vérifier : classer l'ancien devis si le nouveau le remplace.",
+         devis_en_double(base=base)),
         ("ecritures_compta_anomalies", "Écritures comptables à corriger", "attention",
          "Corriger l'écriture avec le cabinet comptable.",
          ecritures_compta_anomalies(base=base)),
         ("poses_depassees", f"Poses dépassées de plus de {tolerance_pct} %", "info",
          "Analyser les causes et ajuster les temps de pose du catalogue.",
          poses_depassees(tolerance_pct, base=base)),
+        ("ouvrages_sous_estimes", f"Ouvrages dont la pose dépasse en moyenne de plus de {tolerance_pct} %", "info",
+         "Allonger le temps de pose de ces ouvrages dans le catalogue.",
+         ouvrages_sous_estimes(tolerance_pct, base=base)),
         ("causes_depassement", "Causes des dépassements de pose", "info",
          "Traiter d'abord les causes les plus fréquentes.",
          depassements_par_cause(tolerance_pct, base=base)),
+        ("poses_sans_heures_reelles", "Poses passées sans heures réelles", "info",
+         "Saisir les heures réelles pour suivre les écarts.",
+         poses_sans_heures_reelles(base=base, aujourd_hui=aujourd_hui)),
     ]
     return [
         {"code": code, "titre": titre, "niveau": niveau, "nombre": len(tableau),

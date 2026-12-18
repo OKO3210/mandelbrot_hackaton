@@ -27,6 +27,12 @@ class TestTableauDeBord(unittest.TestCase):
                 self.assertEqual(reponse.status_code, 200)
                 self.assertIn('href="/style.css"', reponse.text)
 
+    def test_le_front_est_revalide_a_chaque_chargement(self):
+        # Sans cela, le navigateur réaffiche l'ancien CSS après une mise à jour.
+        for chemin in ("/", "/style.css", "/planning.js"):
+            with self.subTest(chemin=chemin):
+                self.assertEqual(self.client.get(chemin).headers["cache-control"], "no-cache")
+
     def test_absence_de_base_ne_cree_pas_de_fichier(self):
         self.assertTrue(self.client.get("/api/tableau-de-bord").json()["demo"])
         self.assertEqual(self.client.get("/api/planning").status_code, 503)
@@ -52,6 +58,7 @@ class TestTableauDeBord(unittest.TestCase):
             """)
         data = self.client.get("/api/tableau-de-bord").json()
         self.assertFalse(data["demo"])
+        self.assertEqual(data["date_reference"], "2026-04-07")
         self.assertEqual([d["num_devis"] for d in data["devis"]], ["B", "A"])
         self.assertIsNone(data["devis"][0]["statut"])
         self.assertEqual(data["ventes"], [{"mois": "2026-04", "montant": 32.35}])

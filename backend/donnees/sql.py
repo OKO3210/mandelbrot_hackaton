@@ -8,6 +8,8 @@ Lancement :
 
 import sqlite3
 from contextlib import closing
+from datetime import date
+from pathlib import Path
 
 import pandas as pd
 
@@ -22,6 +24,30 @@ def execute_query(query, params=(), base=DATABASE):
     # closing() ferme vraiment la connexion (le simple « with » ne fait que valider la transaction).
     with closing(sqlite3.connect(base)) as connexion:
         return pd.read_sql(query, connexion, params=params)
+
+
+def date_des_donnees(base=DATABASE):
+    """Dernière date connue de l'activité (devis et comptabilité), ou None si la base est vide.
+
+    Les données du kit s'arrêtent fin novembre 2026 : compter les jours depuis
+    « aujourd'hui » donnerait des devis « sans réponse depuis 346 jours ».
+    """
+    dates = []
+    with closing(sqlite3.connect(f"{Path(base).resolve().as_uri()}?mode=ro", uri=True)) as db:
+        tables = {nom for (nom,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        for table, colonne in (("devis", "date_devis"), ("ecriture_compta", "date_ecriture")):
+            if table in tables:
+                (derniere,) = db.execute(f"SELECT MAX(date({colonne})) FROM {table}").fetchone()
+                if derniere:
+                    dates.append(derniere)
+    return date.fromisoformat(max(dates)) if dates else None
+
+
+def date_de_reference(base=DATABASE, aujourd_hui=None):
+    """Date à partir de laquelle on compte les délais : aujourd'hui, ou la fin des données si elle est passée."""
+    aujourd_hui = aujourd_hui or date.today()
+    derniere = date_des_donnees(base)
+    return min(aujourd_hui, derniere) if derniere else aujourd_hui
 
 
 # =============================================================================

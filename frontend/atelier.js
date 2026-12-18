@@ -6,7 +6,7 @@ export const escape = value => String(value ?? '—').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 export const money = (value, digits = 0) => value == null ? '—' :
   Number(value).toLocaleString('fr-FR', {style:'currency', currency:'EUR', minimumFractionDigits:digits, maximumFractionDigits:digits});
-export const date = value => value ? new Date(value + 'T12:00:00').toLocaleDateString('fr-FR', {
+export const date = value => value ? new Date(value.slice(0,10) + 'T12:00:00').toLocaleDateString('fr-FR', {
   day:'2-digit', month:'short', year:'numeric'
 }) : '—';
 export const normalize = value => String(value ?? '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
@@ -25,7 +25,7 @@ export function dashboard() {
     return data;
   });
 }
-const defaults = {jours_devis:10, jours_accord:30, tolerance_pct:10};
+const defaults = {jours_devis:10, jours_abandon:90, jours_accord:30, tolerance_pct:10};
 const settings = {...defaults, ...JSON.parse(localStorage.getItem('seuils') || '{}')};
 const pages = [
   ['/', 'Tableau de bord', 'dashboard'], ['/devis/', 'Devis', 'file'],
@@ -63,6 +63,13 @@ document.body.insertAdjacentHTML('afterbegin', `
     <button class="plain" id="profile" aria-label="Profil de Bruno Michel"><span class="avatar">BM</span><span>Bruno Michel</span>${icon('down',15)}</button>
   </header>
   <dialog id="modal" aria-labelledby="modal-title"></dialog>`);
+document.querySelector('main').insertAdjacentHTML('afterend', `
+  <footer id="pied">
+    <span class="marque">Ateliers Michel</span>
+    <span>Copilote de l’artisan · Hackathon MD5 Data &amp; IA × Mandelbrot, décembre 2026</span>
+    <span>Données fictives du kit pédagogique, janv. à nov. 2026</span>
+    <span class="equipe">Équipe : Harold · Jiek · Nassim · Rodrigue · Patron</span>
+  </footer>`);
 $('toggle').after(document.querySelector('.brand').cloneNode(true));
 document.querySelector('main').id = 'contenu';
 document.querySelectorAll('[data-icon]').forEach(node => node.innerHTML = icon(node.dataset.icon,18));
@@ -103,6 +110,7 @@ $('settings').onclick = () => {
   modal('Paramètres des alertes', `<form id="limits">
     <p>Les seuils sont enregistrés dans ce navigateur.</p>
     <label>Relance des devis (jours)<input type="number" min="1" max="365" name="jours_devis" required></label>
+    <label>Devis à rappeler ou classer perdu après (jours)<input type="number" min="2" max="730" name="jours_abandon" required></label>
     <label>Échéance des accords (jours)<input type="number" min="1" max="365" name="jours_accord" required></label>
     <label>Dépassement de pose toléré (%)<input type="number" min="0" max="500" step="0.1" name="tolerance_pct" required></label>
     <div class="actions"><button>Enregistrer</button><button type="button" class="secondary" id="reset">Réinitialiser</button></div></form>`);

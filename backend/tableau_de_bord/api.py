@@ -6,6 +6,7 @@ from contextlib import closing
 from fastapi import APIRouter, HTTPException
 
 from backend.config import BASE
+from backend.donnees.sql import date_de_reference
 
 router = APIRouter(tags=["Tableau de bord"])
 
@@ -31,8 +32,8 @@ def tableau_de_bord() -> dict:
     except sqlite3.Error as exc:
         raise HTTPException(503, "Base inaccessible ou incomplète. Vérifiez les imports des devis et de la comptabilité.") from exc
 
-    return {"demo": False, "devis": [dict(row) for row in devis],
-            "ventes": [dict(row) for row in ventes]}
+    return {"demo": False, "date_reference": date_de_reference(BASE).isoformat(),
+            "devis": [dict(row) for row in devis], "ventes": [dict(row) for row in ventes]}
 
 
 @router.get("/api/planning")

@@ -1,14 +1,7 @@
-import { $, read, dashboard, date, money, normalize, escape as esc } from './atelier.js';
+import { $, read, dashboard, money, normalize, escape as esc } from './atelier.js';
 import { table, details, quoteTable, quoteDetails } from './devis.js';
 
 const hours = n => n == null ? '—' : Number(n).toLocaleString('fr-FR') + ' h';
-function poseDetails(p) {
-  details('Pose du ' + date(p.date_pose), {
-    Client:p.client, Ville:p.ville, Équipe:p.equipe, Ouvrage:p.ouvrage,
-    'Temps prévu':hours(p.heures_prevues), 'Temps réel':hours(p.heures_reelles),
-    Écart:p.ecart_pct == null ? '—' : p.ecart_pct.toLocaleString('fr-FR')+' %', Note:p.note
-  });
-}
 function productDetails(p) {
   details(p.reference, {
     Produit:p.designation, Catégorie:p.categorie, Fournisseur:p.fournisseur,
@@ -21,12 +14,6 @@ const views = {
   devis: {
     load:async () => (await dashboard()).devis, category:d => d.statut || 'Non renseigné',
     id:'num_devis', open:quoteDetails, render:quoteTable,
-  },
-  planning: {
-    load:() => read('/api/planning'), category:p => p.equipe || 'Non renseignée',
-    render:(container,rows) => table(container, ['Date', 'Équipe', 'Client', 'Ouvrage', 'Prévu', 'Réel'], rows, p => [
-      date(p.date_pose), esc(p.equipe), esc(p.client), esc(p.ouvrage), hours(p.heures_prevues), hours(p.heures_reelles)
-    ], poseDetails)
   },
   catalogue: {
     load:async () => (await read('/api/referentiel')).produits,

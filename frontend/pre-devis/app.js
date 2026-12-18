@@ -43,7 +43,24 @@ function node(tag, label, parent) {
   return element;
 }
 
+// Repère d'étapes 1 → 4 : déduit de l'état de la page, rien n'est enregistré.
+function updateSteps() {
+  const hasLines = byId("lines").children.length > 0;
+  const hasNote = byId("note").value.trim() !== "" || hasLines;
+  const hasEstimate = estimation !== null && !byId("result").hidden;
+  // L'estimation est « faite » quand toutes les lignes sont chiffrées avec leur TVA (total TTC connu).
+  const current = estimation?.statut === "validé" ? 5
+    : hasEstimate && estimation.total_ttc != null ? 4 : hasEstimate ? 3 : hasNote ? 2 : 1;
+  for (const [index, step] of [...byId("etapes").children].entries()) {
+    const state = index + 1 < current ? "fait" : index + 1 === current ? "en-cours" : "a-venir";
+    step.dataset.etat = state;
+    if (state === "en-cours") step.setAttribute("aria-current", "step");
+    else step.removeAttribute("aria-current");
+  }
+}
+
 function buttons() {
+  updateSteps();
   const takingNotes = dictation !== null;
   byId("demo").disabled = busy || takingNotes;
   byId("demo-tva").disabled = busy || takingNotes;
@@ -389,15 +406,26 @@ async function price(approve = false) {
   const result = byId("result");
   result.replaceChildren();
   result.hidden = false;
-  node("h2", quote.statut === "validé" ? "Pré-devis validé" : "Estimation", result);
+  node("h2", quote.statut === "validé" ? "3 · Pré-devis validé" : "3 · Estimation", result);
+  node("p", "Seules les lignes complètes sont chiffrées. La TVA s’applique quand elle est confirmée.", result);
+  const table = node("table", "", node("div", "", result));
+  table.parentElement.className = "scroll";
+  const head = node("tr", "", node("thead", "", table));
+  for (const title of ["Ouvrage", "Fourniture HT", "Pose HT", "Total HT", "TVA"]) node("th", title, head);
+  const body = node("tbody", "", table);
+  const sources = new Map();
   for (const [index, line] of quote.lignes.entries()) {
-    const amounts = line.total_ht === null
-      ? "Référence ou quantité à confirmer"
-      : `${euros.format(line.total_ht)} HT (${euros.format(line.fourniture_ht)} de fourniture + ${euros.format(line.pose_ht)} de pose)`
-        + (line.total_ttc === null ? "" : ` · ${euros.format(line.total_ttc)} TTC`);
-    node("p", `${line.description} · ${amounts}`, result);
+    const row = node("tr", "", body);
+    node("td", line.description, row);
+    const priced = line.total_ht !== null;
+    node("td", priced ? euros.format(line.fourniture_ht) : "—", row);
+    node("td", priced ? euros.format(line.pose_ht) : "—", row);
+    const total = node("td", priced ? euros.format(line.total_ht) : "À compléter", row);
+    if (!priced) total.className = "a-completer";
     const decision = rows[index].querySelector(".decision-tva");
     const enAttente = line.taux_tva === null;
+    const taxCell = node("td", enAttente ? "À confirmer" : `${decimal.format(line.taux_tva)} %`, row);
+    if (enAttente) taxCell.className = "a-completer";
     const taxField = rows[index].querySelector('[name="regle_tva"]');
     showRequired(taxField, enAttente && line.reference ? "Ouvre « Voir ce qui manque » pour compléter la TVA." : "");
     const label = enAttente
@@ -420,19 +448,25 @@ async function price(approve = false) {
       action.className = "action-tva";
     }
     decision.hidden = false;
-    if (line.source_tarif) node("small", `Tarif · ${line.source_tarif}`, result);
-    for (const rule of line.sources_regles) {
-      node("p", `${rule.code} · ${rule.mention} · ${rule.source}`, result);
-    }
+    if (line.source_tarif) sources.set(`Tarif · ${line.source_tarif}`, true);
+    for (const rule of line.sources_regles) sources.set(`${rule.code} · ${rule.mention} · ${rule.source}`, true);
   }
+  const foot = node("tr", "", node("tfoot", "", table));
   if (quote.sous_total_ht_lignes_chiffrees === null) {
-    node("p", "Aucune ligne chiffrable. Choisis une référence pour afficher son estimation.", result);
+    node("td", "Aucune ligne chiffrable. Choisis une référence pour afficher son estimation.", foot).colSpan = 5;
   } else {
-    const total = quote.total_ttc === null
-      ? `Sous-total des lignes chiffrées · ${euros.format(quote.sous_total_ht_lignes_chiffrees)} HT`
-      : `Total · ${euros.format(quote.total_ttc)} TTC`;
-    node("p", total, result).className = "total";
+    node("td", quote.total_ttc === null ? "Sous-total des lignes chiffrées" : "Total", foot);
+    node("td", "", foot).colSpan = 2;
+    node("td", `${euros.format(quote.sous_total_ht_lignes_chiffrees)} HT`, foot);
+    node("td", quote.total_ttc === null ? "TTC après la TVA" : `${euros.format(quote.total_ttc)} TTC`, foot);
   }
+  if (sources.size) {
+    const list = node("div", "", result);
+    list.className = "sources";
+    node("strong", "Sources et mentions à reporter sur le devis", list);
+    for (const text of sources.keys()) node("p", text, list);
+  }
+  updateSteps();
 }
 
 async function showExample(cas, titre) {
