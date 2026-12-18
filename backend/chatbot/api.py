@@ -1,6 +1,7 @@
 """Questions sur les produits et les règles du référentiel de l’atelier."""
 
 import re
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter
@@ -12,6 +13,8 @@ from ..pre_devis.extraction import Extraction
 from ..pre_devis.rapprochement import DIMENSIONS, MATERIAUX, OUVERTURES, caracteristiques, famille_produit, rechercher_produit
 from ..pre_devis.referentiel import texte_normalise
 from ..pre_devis.tva import ContexteTva, expliquer_reference_manquante, proposer_tva
+from ..question_referentiel.modeles import ReponseQuestion, Source
+from . import raccord
 
 router = APIRouter(prefix="/api/woody", tags=["Woody"])
 
@@ -39,6 +42,8 @@ class Reponse(BaseModel):
     texte: str
     sources: list[str] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
+    reserves: list[str] = Field(default_factory=list)
+    moteur: Literal["graphe", "secours"] = "secours"
 
 
 def cite_produit(produit) -> str:
@@ -51,8 +56,34 @@ def cite_regle(regle) -> str:
     return f"{source} · {regle.source}" if regle.source else source
 
 
+STATUTS_HAROLD = {"repondu": "reponse", "precision_requise": "precision", "donnee_manquante": "reponse"}
+
+
+def cite_source(source: Source) -> str:
+    return " · ".join(filter(None, ("Référentiel", source.onglet, source.reference, source.origine)))
+
+
+def depuis_harold(reponse: ReponseQuestion) -> Reponse:
+    """Traduit la réponse du graphe dans le format affiché par woody.js."""
+    return Reponse(
+        statut=STATUTS_HAROLD[reponse.statut],
+        texte=reponse.reponse,
+        sources=[cite_source(source) for source in reponse.sources],
+        reserves=reponse.reserves,
+        moteur="graphe",
+    )
+
+
 @router.post("/question")
 def repondre(question: Question) -> Reponse:
+    """Le graphe d'abord ; en cas de panne ou de « non trouvé », le moteur de secours (regex)."""
+    aujourd_hui = date.today()
+    requete = raccord.vers_harold(question.texte, question.reference, question.contexte, aujourd_hui)
+    reponse = raccord.interroger_graphe(requete, aujourd_hui)
+    return depuis_harold(reponse) if reponse else repondre_par_regex(question)
+
+
+def repondre_par_regex(question: Question) -> Reponse:
     texte = texte_normalise(question.texte)
     demande_tva = bool(re.search(r"\b(tva|taxe|taxation|taux reduit)\b", texte))
     champs = [

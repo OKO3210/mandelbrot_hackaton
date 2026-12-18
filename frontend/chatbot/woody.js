@@ -36,7 +36,7 @@
     if (event.key === "Escape") afficherConversation(false);
   });
 
-  function message(auteur, texte, sources = []) {
+  function message(auteur, texte, sources = [], reserves = []) {
     const bloc = document.createElement("article");
     bloc.className = "woody-message" + (auteur === "Vous" ? " user" : "");
     const contenu = document.createElement("p");
@@ -56,6 +56,17 @@
       portrait.src = "/chatbot/woody-repond.png";
       portrait.alt = "";
       bloc.append(portrait, bulle);
+    }
+    if (reserves.length) {
+      const liste = document.createElement("ul");
+      liste.className = "woody-reserves";
+      liste.setAttribute("aria-label", "Réserves");
+      for (const reserve of reserves) {
+        const ligne = document.createElement("li");
+        ligne.textContent = `Réserve : ${reserve}`;
+        liste.append(ligne);
+      }
+      bulle.append(liste);
     }
     if (sources.length) {
       const liste = document.createElement("ul");
@@ -128,7 +139,7 @@
       });
       if (!reponse.ok) throw new Error("Woody n’a pas pu vérifier cette question. Réessaie.");
       const resultat = await reponse.json();
-      message("Woody", resultat.texte, resultat.sources);
+      message("Woody", resultat.texte, resultat.sources, resultat.reserves);
       details.hidden = !resultat.references.length;
       if (!details.hidden) await proposerReferences(resultat.references);
       else reference.replaceChildren(new Option("Choisir une référence", ""));
