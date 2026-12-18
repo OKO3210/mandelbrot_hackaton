@@ -1,111 +1,41 @@
 <!doctype html>
 <html lang="fr">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Factures fournisseurs · Ateliers Michel</title>
-<link rel="icon" href="/assets/logo.svg">
-<link rel="stylesheet" href="/style.css">
-<script type="module" src="/atelier.js"></script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Factures fournisseurs · Ateliers Michel</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/factures.js"></script>
+</head>
 <body>
-<main>
-<div class="page-head"><h1>Factures fournisseurs</h1></div>
-<section class="panel">
-<h2>Ajouter une facture</h2>
-<div id="zone" tabindex="0" role="button"><span data-icon="upload"></span>
-<strong>Déposez un scan ou cliquez pour choisir un fichier</strong><small>JPG ou PNG · 10 Mo maximum</small></div>
-<input id="file" type="file" accept="image/jpeg,image/png" hidden>
-<p id="message" role="status"></p>
-</section>
-<section class="panel" id="review" hidden>
-<h2>Vérifier la facture</h2>
-<p>Compare les champs avec le scan, puis corrige-les avant de valider.</p>
-<details><summary>Afficher le scan</summary><img id="scan" alt="Scan de la facture"></details>
-<form id="form">
-<div class="grid" id="fields"></div>
-<h3>Lignes de produits</h3>
-<div id="lines"></div>
-<button type="button" id="add">Ajouter une ligne</button>
-<p><label><input id="confirm" type="checkbox" style="width:auto" required> J’ai vérifié les données sur le scan.</label></p>
-<button id="save">Valider et enregistrer</button>
-</form>
-</section>
-<section class="panel"><div class="section-head"><h2>Factures enregistrées</h2><button class="secondary" id="refresh">Actualiser</button></div><ul id="list"></ul></section>
-</main>
-<script>
-const el = id => document.getElementById(id);
-let depot = null;
-const message = text => el('message').textContent = text;
-function field(parent, key, label, value, type='text') {
-  const wrapper = document.createElement('label');
-  wrapper.textContent = label;
-  const input = document.createElement('input');
-  input.name = key; input.type = type; input.required = true;
-  if(type === 'number'){input.min = key === 'quantite' ? '1' : '0'; input.step = key === 'quantite' ? '1' : '0.01';}
-  input.value = value ?? ''; wrapper.append(input); parent.append(wrapper);
-}
-function line(data={}) {
-  const row = document.createElement('div'); row.className='line grid';
-  field(row,'reference_originale','Référence',data.reference_originale);
-  field(row,'designation','Désignation',data.designation);
-  field(row,'quantite','Quantité',data.quantite ?? data.quantite_proposee,'number');
-  field(row,'prix_unitaire_ht','Prix unitaire HT',data.prix_unitaire_ht,'number');
-  const remove=document.createElement('button'); remove.type='button'; remove.className='secondary'; remove.textContent='Retirer';
-  remove.onclick=()=>row.remove(); row.append(remove); el('lines').append(row);
-}
-async function request(url, options) {
-  const response = await fetch(url,options);
-  const data = await response.json();
-  if(!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
-  return data;
-}
-async function upload(file) {
-  if(!file) return;
-  if(!['image/jpeg','image/png'].includes(file.type) || file.size > 10485760){message('Choisis un JPG ou PNG de moins de 10 Mo.'); return;}
-  el('zone').inert=true; el('review').hidden=true; depot=null; message('Lecture du scan en cours…');
-  try {
-    const data=await request('/api/factures/depots',{method:'POST',headers:{'Content-Type':file.type},body:file});
-    depot=data.id; const f=data.facture;
-    el('fields').replaceChildren(); el('lines').replaceChildren(); el('confirm').checked=false;
-    for(const [key,label,type] of [
-      ['fournisseur','Fournisseur'],['numero','Numéro'],['date','Date','date'],
-      ['total_ht','Total HT','number'],['taux_tva','TVA (%)','number'],
-      ['montant_tva','Montant TVA','number'],['total_ttc','Total TTC','number']
-    ]) field(el('fields'),key,label,f[key],type);
-    for(const item of data.lignes) line(item);
-    if(!data.lignes.length) line();
-    el('scan').src='/api/factures/depots/'+depot+'/scan';
-    el('review').hidden=false; message(f.anomalies || 'Scan lu. Vérifie les informations.');
-  } catch(error){message(error.message);}
-  finally{el('zone').inert=false; el('file').value='';}
-}
-el('zone').onclick=()=>el('file').click();
-el('zone').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('file').click();}};
-el('file').onchange=()=>upload(el('file').files[0]);
-el('zone').ondragover=e=>{e.preventDefault();el('zone').classList.add('over');};
-el('zone').ondragleave=()=>el('zone').classList.remove('over');
-el('zone').ondrop=e=>{e.preventDefault();el('zone').classList.remove('over');upload(e.dataTransfer.files[0]);};
-el('add').onclick=()=>line();
-async function refresh(){
-  try{
-    const rows=await request('/api/factures');
-    el('list').replaceChildren();
-    for(const row of rows){const item=document.createElement('li');item.textContent=row.fournisseur+' · '+row.numero+' · '+(row.total_ttc_centimes/100).toFixed(2)+' € TTC';el('list').append(item);}
-    if(!rows.length){const item=document.createElement('li');item.textContent='Aucune facture enregistrée.';el('list').append(item);}
-  }catch(error){message(error.message);}
-}
-el('refresh').onclick=refresh;
-el('form').onsubmit=async e=>{
-  e.preventDefault(); if(!depot)return;
-  const data=Object.fromEntries(new FormData(el('form')));
-  data.lignes=[...el('lines').children].map(row=>Object.fromEntries([...row.querySelectorAll('input')].map(input=>[input.name,input.name==='quantite'?Number(input.value):input.value])));
-  el('save').disabled=true;
-  try{
-    await request('/api/factures/depots/'+depot+'/validation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-    el('review').hidden=true;depot=null;message('Facture enregistrée.');await refresh();
-  }catch(error){message(error.message);}
-  finally{el('save').disabled=false;}
-};
-refresh();
-</script>
+  <main>
+    <div class="page-head"><h1>Factures fournisseurs</h1></div>
+    <p>Déposez le scan d’une facture fournisseur : le copilote lit les montants, vous les vérifiez sur le scan, puis la facture est enregistrée dans l’atelier.</p>
+    <section class="panel">
+      <h2>Ajouter une facture</h2>
+      <div id="zone" tabindex="0" role="button" aria-describedby="message"><span data-icon="upload"></span>
+        <strong>Déposez un scan ou cliquez pour choisir un fichier</strong><small>JPG ou PNG · 10 Mo maximum</small></div>
+      <input id="file" type="file" accept="image/jpeg,image/png" hidden>
+      <p id="message" role="status"></p>
+    </section>
+    <section class="panel" id="review" hidden>
+      <h2>Vérifier la facture</h2>
+      <p>Comparez chaque champ avec le scan, corrigez si besoin, puis validez.</p>
+      <details><summary>Afficher le scan</summary><img id="scan" alt="Scan de la facture"></details>
+      <form id="form">
+        <div class="grid" id="fields"></div>
+        <h3>Lignes de produits</h3>
+        <div id="lines"></div>
+        <div class="actions"><button type="button" class="secondary" id="add"><span data-icon="plus"></span>Ajouter une ligne</button></div>
+        <p><label class="verifie"><input id="confirm" type="checkbox" required> J’ai vérifié les données sur le scan.</label></p>
+        <button id="save">Valider et enregistrer</button>
+      </form>
+    </section>
+    <section class="panel table-panel">
+      <div class="section-head"><h2>Factures enregistrées</h2><button class="secondary" id="refresh">Actualiser</button></div>
+      <div class="scroll" id="factures">Chargement…</div>
+    </section>
+  </main>
 </body>
 </html>
