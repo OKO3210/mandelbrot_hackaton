@@ -23,6 +23,7 @@ class Question(BaseModel):
     texte: str = Field(min_length=1, max_length=500)
     reference: str | None = Field(default=None, max_length=100)
     contexte: ContexteTva = Field(default_factory=ContexteTva)
+    page: str | None = Field(default=None, max_length=40)      # page ouverte, pour les questions courtes
 
 
 CHAMPS_PRODUIT = {
@@ -59,8 +60,13 @@ def cite_regle(regle) -> str:
 STATUTS_HAROLD = {"repondu": "reponse", "precision_requise": "precision", "donnee_manquante": "reponse"}
 
 
+ONGLETS_ATELIER = {"Suivi des devis", "Planning des poses", "Notes de chantier"}
+
+
 def cite_source(source: Source) -> str:
-    return " · ".join(filter(None, ("Référentiel", source.onglet, source.reference, source.origine)))
+    """Le référentiel Excel ou l'activité de l'atelier (devis, poses, notes), chargés dans le graphe."""
+    origine = "Atelier" if source.onglet in ONGLETS_ATELIER else "Référentiel"
+    return " · ".join(filter(None, (origine, source.onglet, source.reference, source.origine)))
 
 
 def depuis_harold(reponse: ReponseQuestion) -> Reponse:
@@ -78,7 +84,8 @@ def depuis_harold(reponse: ReponseQuestion) -> Reponse:
 def repondre(question: Question) -> Reponse:
     """Le graphe d'abord ; en cas de panne ou de « non trouvé », le moteur de secours (regex)."""
     aujourd_hui = date.today()
-    requete = raccord.vers_harold(question.texte, question.reference, question.contexte, aujourd_hui)
+    requete = raccord.vers_harold(question.texte, question.reference, question.contexte, aujourd_hui,
+                                  page=question.page)
     reponse = raccord.interroger_graphe(requete, aujourd_hui)
     return depuis_harold(reponse) if reponse else repondre_par_regex(question)
 

@@ -39,6 +39,21 @@ def test_vers_harold_traduit_usage_et_reference():
     assert requete.logement_plus_de_2_ans is None
 
 
+def test_vers_harold_transmet_la_page():
+    requete = raccord.vers_harold("Combien sont signés ?", None, ContexteTva(), AUJOURD_HUI, page="Devis")
+    assert requete.page == "Devis"
+
+
+def test_la_page_de_woody_arrive_au_graphe(monkeypatch):
+    recues = []
+    reponse = ReponseQuestion(reponse="30 devis signés.", statut="repondu",
+                              sources=[Source(reference="D2026-001", onglet="Suivi des devis")], reserves=[])
+    monkeypatch.setattr(raccord, "interroger_graphe", lambda requete, au: recues.append(requete) or reponse)
+    corps = client.post("/api/woody/question", json={"texte": "Combien sont signés ?", "page": "Devis"}).json()
+    assert recues[0].page == "Devis"
+    assert corps["sources"] == ["Atelier · Suivi des devis · D2026-001"]
+
+
 def test_reponse_du_graphe_traduite(monkeypatch):
     graphe = ReponseQuestion(
         reponse="TVA à 5,5 %.", statut="repondu",

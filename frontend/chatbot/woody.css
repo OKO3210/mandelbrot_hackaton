@@ -182,3 +182,33 @@
   color: #174b37;
   text-align: left;
 }
+
+/* Mini-animations : ouverture du panneau, arrivée de chaque nouveau message, Woody qui réfléchit. */
+@keyframes woody-ouverture {
+  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes woody-apparait {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes woody-reflechit {
+  from { transform: translateY(0) rotate(-4deg); }
+  to { transform: translateY(-3px) rotate(4deg); }
+}
+@keyframes woody-attente {
+  from { opacity: .45; }
+  to { opacity: 1; }
+}
+.woody:not([hidden]) { animation: woody-ouverture .22s ease-out; }
+.woody-message.woody-nouveau { animation: woody-apparait .28s ease-out both; }
+.woody-message.user.woody-nouveau { animation-duration: .18s; }
+.woody-occupe #woody-avatar { animation: woody-reflechit .6s ease-in-out infinite alternate; }
+.woody-occupe #woody-status { animation: woody-attente .8s ease-in-out infinite alternate; }
+.woody-launcher { transition: transform .18s ease-out, box-shadow .18s ease-out; }
+.woody-launcher:hover { transform: translateY(-2px); }
+.woody .woody-suggestion { transition: background .16s, border-color .16s; }
+.woody .woody-suggestion:hover { background: #f1f5f2; border-color: #216148; }
+@media (prefers-reduced-motion: reduce) {
+  .woody, .woody *, .woody-launcher { animation: none !important; transition: none !important; }
+}

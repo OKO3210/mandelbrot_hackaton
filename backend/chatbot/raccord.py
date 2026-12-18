@@ -43,12 +43,14 @@ def plus_de_2_ans(contexte: ContexteTva, aujourd_hui: date) -> bool | None:
     return None                             # année seule, ni sûr ni impossible : le graphe demandera
 
 
-def vers_harold(texte: str, reference: str | None, contexte: ContexteTva, aujourd_hui: date) -> QuestionRequete:
+def vers_harold(texte: str, reference: str | None, contexte: ContexteTva, aujourd_hui: date,
+                page: str | None = None) -> QuestionRequete:
     """Traduit la demande de Woody dans le format attendu par le module d'Harold."""
     return QuestionRequete(
         question=f"{texte} (référence {reference})" if reference else texte,
         logement_plus_de_2_ans=plus_de_2_ans(contexte, aujourd_hui),
         usage=USAGES.get(contexte.usage_local),
+        page=page,
     )
 
 
