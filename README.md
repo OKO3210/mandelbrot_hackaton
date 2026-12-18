@@ -6,6 +6,12 @@ Hackathon MD5 Data & IA × Mandelbrot (décembre 2026). Un copilote web pour Bru
 
 Équipe : Harold, Jiek, Nassim, Rodrigue, Omar.
 
+## Vidéos de présentation
+
+- [Présentation sérieuse du projet](docs/videos/Presentation%20serieuse.mp4)
+- [Présentation humoristique de la mascotte Woody](docs/videos/Presentation%20mascotte%20IA%20-%20humoristique.mp4)
+
+
 ## Architecture
 
 ```
