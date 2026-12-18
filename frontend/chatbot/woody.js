@@ -40,6 +40,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     },
     "/devis/": {
       titre: "Devis",
+      accueil: "Je peux te dire quels devis sont en attente, signés ou à relancer, le plus élevé, ou ceux d’un client.",
       question: "Quels sont les derniers devis ?",
       reconnaitre: reconnaitreDerniersDevis,
       async reponse({ limite }) {
@@ -51,6 +52,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     },
     "/planning/": {
       titre: "Planning de pose",
+      accueil: "Je peux te dire quelles poses dépassent le temps prévu, celles d’une équipe ou d’un client.",
       question: "Quelles sont les dernières poses du planning ?",
       async reponse() {
         const poses = await lire("/api/planning");
@@ -170,7 +172,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
   let filAffiche = false;
 
   function afficherAccueil() {
-    afficherMessage("Woody", `Bonjour ! ${configuration.accueil || "Je peux te résumer cette page ou chercher une information dans le référentiel."}`);
+    afficherMessage("Woody", `Bonjour ! ${configuration.accueil || "Je peux te résumer cette page ou chercher une information sur les devis, les poses, les clients et le référentiel."}`);
     if (configuration.question) {
       const suggestion = document.createElement("button");
       suggestion.type = "button";
@@ -238,6 +240,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
 
   function message(...entree) {
     afficherMessage(...entree);
+    fil.lastElementChild?.classList.add("woody-nouveau");      // seul un nouveau message s'anime
     historique = [...historique, entree].slice(-100);
     try {
       sessionStorage.setItem(cleHistorique, JSON.stringify(historique));
@@ -251,7 +254,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     bloc.className = "woody-message" + (auteur === "Vous" ? " user" : "");
     const contenu = document.createElement("p");
     const nom = document.createElement("strong");
-    nom.textContent = auteur;
+    nom.textContent = auteur === "Woody" ? `Woody (${configuration.titre})` : auteur;
     contenu.append(nom, document.createElement("br"), texte);
     const bulle = document.createElement("div");
     bulle.className = "woody-message-bubble";
@@ -294,6 +297,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
 
   function retablirSaisie() {
     requeteEnCours = undefined;
+    panneau.classList.remove("woody-occupe");
     submit.disabled = false;
     question.readOnly = false;
     details.disabled = false;
@@ -334,6 +338,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     const porte = element("door").value;
     const demande = {
       texte,
+      page: configuration.titre,
       reference: reference.value || null,
       contexte: {
         usage_local: element("usage").value || null,
@@ -350,13 +355,14 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     question.readOnly = true;
     details.disabled = true;
     avatar.src = "/chatbot/woody-reflechit.png";
+    panneau.classList.add("woody-occupe");
     const texteNormalise = normaliserQuestion(texte);
     const criteres = configuration.reconnaitre
       ? configuration.reconnaitre(texteNormalise)
       : configuration.question && texteNormalise === normaliserQuestion(configuration.question) ? {} : null;
     status.textContent = criteres
       ? "Woody consulte les données de cette page…"
-      : "Woody consulte le référentiel…";
+      : "Woody consulte le graphe de l’atelier…";
     try {
       if (criteres) {
         const lignes = await configuration.reponse(criteres);

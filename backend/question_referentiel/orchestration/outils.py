@@ -1,25 +1,30 @@
 """L'outil du LLM et l'exécution de ses demandes.
 
 Le LLM appelle un seul outil, `interroger_referentiel`, avec la liste des demandes de la question
-(une par sujet : tva, accord, produit, regle) et les passages exacts qu'il en a recopiés.
+(une par sujet : tva, accord, produit, regle, devis, pose) et les passages exacts qu'il en a recopiés.
 Le code exécute chaque demande et rédige lui-même la phrase affichée, à partir des seuls résultats :
 le texte libre du LLM n'est jamais montré.
 """
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from ..ingestion.referentiel_excel import ONGLET_ACCORDS, ONGLET_PRODUITS, ONGLET_REGLES, fournisseurs
 from ..regles_metier.faits_question import avec_chantier, date_demandee, present, resoudre_contexte
-from ..modeles import (Chantier, EtatAccord, OuvrageReleve, Produit, QuestionRequete, Referentiel, Regle,
-                      ResultatOutil, Source)
-from ..ner.liaison_entites import nom_client, trouver_chantier
+from ..modeles import (Chantier, Devis, EtatAccord, OuvrageReleve, Pose, Produit, QuestionRequete, Referentiel,
+                      Regle, ResultatOutil, Source)
+from ..ner.liaison_entites import materiaux_de, nom_client, regle_type, trouver_chantier
 from ..retrieval.recherche_plein_texte import RechercheProduit
-from ..regles_metier.tva_et_accords import accords_du_fournisseur, etat_accords, nombre_fr, pourcent, tva_pour_candidats
+from ..regles_metier.tva_et_accords import (accords_du_fournisseur, etat_accords, nombre_fr, normaliser, pourcent,
+                                            tva_pour_candidats)
 
 NOM_OUTIL = "interroger_referentiel"
 ONGLET_NOTES = "Notes de chantier"
-SUJETS = ["tva", "accord", "produit", "regle"]
+ONGLET_DEVIS = "Suivi des devis"
+ONGLET_POSES = "Planning des poses"
+SUJETS = ["tva", "accord", "produit", "regle", "devis", "pose"]
+STATUTS = ["brouillon", "envoye", "relance", "en_attente", "signe", "perdu", "sans_statut"]
+CALCULS = ["liste", "nombre", "total", "plus_eleve", "plus_faible"]
 QUESTIONS_PRECISION = {
     "logement_plus_de_2_ans": "Le bâtiment est-il achevé depuis plus de 2 ans ?",
     "usage": "S'agit-il d'une habitation ou d'un local professionnel ?",
@@ -40,8 +45,11 @@ def definition(referentiel: Referentiel) -> dict:
             "sujet": {"type": "string", "enum": SUJETS,
                       "description": "tva : taux de TVA d'un produit · accord : accord ou remise d'un fournisseur · "
                                      "produit : informations sur un produit (prix, dimensions, temps de pose, fournisseur) · "
-                                     "regle : lire une règle par son code"},
-            "produit": facultatif("string", "Pour tva et produit : toujours rempli, avec les mots du produit "
+                                     "regle : lire une règle par son code · devis : devis de l'atelier (liste, "
+                                     "nombre, montant, statut, devis ou clients à relancer, devis d'un client ou d'un ouvrage) · "
+                                     "pose : poses du planning (équipe, heures, dépassements)"},
+            "produit": facultatif("string", "Pour tva et produit : toujours rempli ; pour devis et pose : seulement si "
+                                            "la question nomme un ouvrage. Les mots du produit "
                                             "recopiés de la question (type, matériau, marque) ou sa référence "
                                             "exacte, même s'ils ne figurent pas tels quels dans le catalogue "
                                             "(« bibliothèque sur mesure », « dressing »). Le catalogue "
@@ -53,8 +61,20 @@ def definition(referentiel: Referentiel) -> dict:
                                    items={"type": "string"}),
             "usage": facultatif("string", "Mot de la question qui dit l'usage, recopié tel quel : maison, "
                                           "appartement, logement, local professionnel…"),
-            "client": facultatif("string", "Pour tva : nom du client recopié de la question tel quel, par exemple "
-                                           "« les Gaudin » ou « Mme Pasquier » ; null si aucun client n'est nommé."),
+            "client": facultatif("string", "Pour tva, devis et pose : nom du client recopié de la question tel quel, "
+                                           "par exemple « les Gaudin » ou « Mme Pasquier » ; null si aucun client "
+                                           "n'est nommé."),
+            "statut": facultatif("string", "Pour devis : statut demandé. en_attente = envoyés ou relancés, sans "
+                                           "réponse ; sans_statut = statut vide dans le suivi.",
+                                 enum=STATUTS + [None]),
+            "a_relancer": facultatif("boolean", "Pour devis : true si la question demande les devis ou les clients "
+                                                "à relancer (« quels clients relancer ? », « qui n'a pas répondu ? »)."),
+            "equipe": facultatif("string", "Pour pose : nom de l'équipe ou du poseur recopié de la question."),
+            "depassement": facultatif("boolean", "Pour pose : true si la question porte sur les poses qui dépassent "
+                                                 "le temps prévu."),
+            "calcul": facultatif("string", "Pour devis et pose : liste (par défaut), nombre, total (somme des montants "
+                                           "ou des heures), plus_eleve, plus_faible (montant d'un devis, écart d'une pose).",
+                                 enum=CALCULS + [None]),
             "fournisseur": facultatif("string", "Nom du fournisseur recopié de la question ; vide pour tous les accords."),
             "date": facultatif("string", "Passage exact de la question qui donne la date demandée pour un accord, "
                                          "par exemple « le 15 janvier »."),
@@ -332,7 +352,191 @@ def demande_regle(demande: dict, referentiel: Referentiel, correspondances: dict
     )
 
 
-DEMANDES = {"tva": demande_tva, "accord": demande_accord, "produit": demande_produit, "regle": demande_regle}
+# --- Activité : devis et poses ---------------------------------------------------------------
+
+LIBELLES_STATUT = {
+    "brouillon": "en brouillon", "envoye": "envoyés", "relance": "relancés",
+    "en_attente": "en attente de réponse (envoyés ou relancés)", "signe": "signés", "perdu": "perdus",
+    "sans_statut": "sans statut dans le suivi",
+}
+
+
+def montant_fr(montant: float | None) -> str:
+    return "montant inconnu" if montant is None else euros(round(montant * 100))
+
+
+def chantier_du_client(nom: str, referentiel: Referentiel, correspondances: dict) -> Chantier | None:
+    return trouver_chantier(nom, referentiel.chantiers, correspondances)
+
+
+def client_demande(demande: dict, requete: QuestionRequete, correspondances: dict) -> str:
+    """Clé du client nommé dans la question (sans titre ni accent). Un nom absent de la question est ignoré."""
+    client = texte(demande, "client")
+    cle = nom_client(client, correspondances) if client else ""
+    return cle if cle and present(cle, requete.question) else ""
+
+
+def ouvrages_demandes(description: str, referentiel: Referentiel, recherche: RechercheProduit,
+                      correspondances: dict) -> set[str]:
+    """Types d'ouvrage du suivi visés par les mots de la question : même type et même matériau
+    (« fenêtre pvc »), sinon ceux reliés aux produits trouvés par la recherche (« somfy »)."""
+    type_ouvrage, materiaux = regle_type(description, correspondances), materiaux_de(description, correspondances)
+    if type_ouvrage or materiaux:
+        return {o.nom for o in referentiel.ouvrages
+                if (not type_ouvrage or regle_type(o.nom, correspondances) == type_ouvrage)
+                and (not materiaux or materiaux & materiaux_de(o.nom, correspondances))}
+    refs = {p.ref for p in trouver_produits(description, referentiel, recherche)}
+    return {o.nom for o in referentiel.ouvrages if refs & set(o.produits)}
+
+
+def ligne_devis(d: Devis) -> str:
+    ouvrages = f" : {', '.join(d.ouvrages)}" if d.ouvrages else ""
+    return f"• {d.num} du {jour_fr(d.date)}, {d.client} ({d.ville or 'ville inconnue'}), {montant_fr(d.montant)}, " \
+           f"{d.statut or 'statut inconnu'}{ouvrages}"
+
+
+def ligne_pose(p: Pose) -> str:
+    heures = f"{nombre_fr(p.heures_prevues)} h prévues" if p.heures_prevues is not None else "heures prévues inconnues"
+    if p.heures_reelles is not None:
+        ecart = f" ({'+' if (p.ecart_pct or 0) > 0 else ''}{nombre_fr(p.ecart_pct)} %)" if p.ecart_pct is not None else ""
+        heures += f", {nombre_fr(p.heures_reelles)} h réelles{ecart}"
+    note = f", {p.note}" if p.note else ""
+    return f"• {jour_fr(p.date)}, {p.equipe or 'équipe inconnue'}, {p.client} : {p.ouvrage}, {heures}{note}"
+
+
+def filtres_communs(elements: list, demande: dict, referentiel: Referentiel, recherche: RechercheProduit,
+                    requete: QuestionRequete, correspondances: dict, sujet: str):
+    """Filtres client et ouvrage, partagés par les devis et les poses. Renvoie (éléments, libellés,
+    chantier du client, résultat non_trouve éventuel)."""
+    libelles, chantier = [], None
+    cle = client_demande(demande, requete, correspondances)
+    if cle:
+        elements = [e for e in elements if nom_client(e.client, correspondances) == cle]
+        if not elements:
+            return [], [], None, ResultatOutil(sujet=sujet, statut="non_trouve",
+                                               phrase=f"Aucun {'devis' if sujet == 'devis' else 'pose'} pour le client "
+                                                      f"« {texte(demande, 'client')} ».")
+        libelles.append(f"de {elements[0].client}")
+        chantier = chantier_du_client(elements[0].client, referentiel, correspondances)
+    description = texte(demande, "produit")
+    if description:
+        noms = ouvrages_demandes(description, referentiel, recherche, correspondances)
+        if not noms:
+            return [], [], None, ResultatOutil(sujet=sujet, statut="non_trouve",
+                                               phrase=f"Aucun ouvrage du suivi de l'atelier ne correspond à « {description} ».")
+        elements = [e for e in elements if noms & set(e.ouvrages if isinstance(e, Devis) else [e.ouvrage])]
+        libelles.append(f"pour {liste_fr(sorted(noms))}")
+    return elements, libelles, chantier, None
+
+
+def avec_note(phrase: str, sources: list[Source], chantier: Chantier | None) -> tuple[str, list[Source]]:
+    """Le client a une note de chantier : on la signale, c'est le lien entre l'activité et la visite."""
+    if chantier is None:
+        return phrase, sources
+    batiment = f", {chantier.logement or 'bâtiment'} de {chantier.annee}" if chantier.annee else ""
+    return f"{phrase}\nNote de chantier : {chantier.note}{batiment}.", [*sources, source_note(chantier)]
+
+
+def demande_devis(demande: dict, referentiel: Referentiel, recherche: RechercheProduit, requete: QuestionRequete,
+                  au: date, correspondances: dict) -> ResultatOutil:
+    reglages = correspondances["activite"]
+    devis, libelles, chantier, vide = filtres_communs(referentiel.devis, demande, referentiel, recherche, requete,
+                                                      correspondances, "devis")
+    if vide:
+        return vide
+    reserves = []
+    statut = demande.get("statut")
+    if statut == "sans_statut":
+        devis = [d for d in devis if d.statut is None]
+    elif statut in reglages["statuts"]:
+        sans = sum(d.statut is None for d in devis)
+        devis = [d for d in devis if d.statut in reglages["statuts"][statut]]
+        if sans:
+            reserves.append(f"{sans} devis sans statut dans le suivi ne sont pas comptés.")
+    if statut in LIBELLES_STATUT:
+        libelles.insert(0, LIBELLES_STATUT[statut])
+    if demande.get("a_relancer") is True:
+        jours = reglages["jours_relance_devis"]
+        limite = au - timedelta(days=jours)
+        devis = [d for d in devis if d.statut in ("envoyé", "relancé") and d.date <= limite]
+        libelles.insert(0, f"à relancer (envoyés ou relancés depuis au moins {jours} jours)")
+    filtres = "".join(f" {libelle}" for libelle in libelles)
+    calcul = demande.get("calcul") if demande.get("calcul") in CALCULS else "liste"
+
+    if not devis:
+        phrase, sources = avec_note(f"Aucun devis{filtres}.", [], chantier)
+        return ResultatOutil(sujet="devis", statut="repondu", phrase=phrase, sources=sources, reserves=reserves)
+
+    chiffres = [d for d in devis if d.montant is not None]
+    if calcul in ("plus_eleve", "plus_faible") and chiffres:
+        retenu = (max if calcul == "plus_eleve" else min)(chiffres, key=lambda d: d.montant)
+        mot = "le plus élevé" if calcul == "plus_eleve" else "le plus faible"
+        phrase, montres = f"Devis {mot} parmi {len(devis)} devis{filtres} :\n{ligne_devis(retenu)}", [retenu]
+    elif calcul == "total":
+        total = sum(d.montant for d in chiffres)
+        inconnus = len(devis) - len(chiffres)
+        reste = f" ({inconnus} sans montant)" if inconnus else ""
+        phrase, montres = f"Montant total de {len(devis)} devis{filtres}{reste} : {montant_fr(total)}.", []
+    else:
+        devis = sorted(devis, key=lambda d: (d.date, d.num), reverse=True)
+        montres = devis[:reglages["lignes_max"]]
+        suite = f". Les {len(montres)} plus récents :" if len(devis) > len(montres) else " :"
+        clients = ""
+        if demande.get("a_relancer") is True:          # « quels clients relancer ? » : le compte par client
+            par_client = {}
+            for d in devis:
+                par_client[d.client] = par_client.get(d.client, 0) + 1
+            clients = "\nClients : " + ", ".join(f"{nom} ({n})" for nom, n in sorted(par_client.items(),
+                                                                                      key=lambda x: (-x[1], x[0])))
+        phrase = f"{len(devis)} devis{filtres}{clients}{suite}\n" + "\n".join(map(ligne_devis, montres))
+    phrase, sources = avec_note(phrase, [Source(reference=d.num, onglet=ONGLET_DEVIS) for d in montres], chantier)
+    return ResultatOutil(sujet="devis", statut="repondu", phrase=phrase, sources=sources, reserves=reserves)
+
+
+def demande_pose(demande: dict, referentiel: Referentiel, recherche: RechercheProduit, requete: QuestionRequete,
+                 correspondances: dict, **_) -> ResultatOutil:
+    reglages = correspondances["activite"]
+    poses, libelles, chantier, vide = filtres_communs(referentiel.poses, demande, referentiel, recherche, requete,
+                                                      correspondances, "pose")
+    if vide:
+        return vide
+    equipe = texte(demande, "equipe")
+    if equipe:
+        poses = [p for p in poses if p.equipe and normaliser(equipe) in normaliser(p.equipe)]
+        libelles.append(f"de l'équipe {equipe}")
+    if demande.get("depassement") is True:
+        tolerance = reglages["tolerance_pose_pct"]
+        poses = [p for p in poses if p.heures_reelles is not None and (p.ecart_pct or 0) > tolerance]
+        libelles.insert(0, f"en dépassement (plus de {nombre_fr(tolerance)} % au-delà du temps prévu)")
+    filtres = "".join(f" {libelle}" for libelle in libelles)
+    calcul = demande.get("calcul") if demande.get("calcul") in CALCULS else "liste"
+    if not poses:
+        phrase, sources = avec_note(f"Aucune pose{filtres}.", [], chantier)
+        return ResultatOutil(sujet="pose", statut="repondu", phrase=phrase, sources=sources)
+
+    mesurees = [p for p in poses if p.ecart_pct is not None]
+    if calcul in ("plus_eleve", "plus_faible") and mesurees:
+        retenue = (max if calcul == "plus_eleve" else min)(mesurees, key=lambda p: p.ecart_pct)
+        mot = "le plus fort" if calcul == "plus_eleve" else "le plus faible"
+        phrase, montres = f"Écart {mot} parmi {len(poses)} poses{filtres} :\n{ligne_pose(retenue)}", [retenue]
+    elif calcul == "total":
+        prevues = sum(p.heures_prevues or 0 for p in poses)
+        reelles = [p for p in poses if p.heures_reelles is not None]
+        phrase = (f"{len(poses)} poses{filtres} : {nombre_fr(prevues)} h prévues ; "
+                  f"{nombre_fr(sum(p.heures_reelles for p in reelles))} h réelles sur les {len(reelles)} poses terminées.")
+        montres = []
+    else:
+        poses = sorted(poses, key=lambda p: (p.date, p.id), reverse=True)
+        montres = poses[:reglages["lignes_max"]]
+        suite = f". Les {len(montres)} plus récentes :" if len(poses) > len(montres) else " :"
+        phrase = f"{len(poses)} poses{filtres}{suite}\n" + "\n".join(map(ligne_pose, montres))
+    phrase, sources = avec_note(phrase, [Source(reference=f"{jour_fr(p.date)} · {p.client}", onglet=ONGLET_POSES) for p in montres],
+                                chantier)
+    return ResultatOutil(sujet="pose", statut="repondu", phrase=phrase, sources=sources)
+
+
+DEMANDES = {"tva": demande_tva, "accord": demande_accord, "produit": demande_produit, "regle": demande_regle,
+            "devis": demande_devis, "pose": demande_pose}
 
 
 def executer(arguments: str | dict | None, **contexte) -> list[ResultatOutil]:

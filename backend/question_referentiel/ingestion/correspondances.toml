@@ -113,7 +113,7 @@ professionnel = ["local professionnel", "professionnel", "bureau", "bureaux", "c
 
 # Notes de chantier (entités extraites une fois, hors ligne : notes_chantier.json).
 #   titres : titres et formes juridiques ignorés pour reconnaître un client
-#     (« M. Rouxel », « les Gaudin », « SCI Les Tilleuls » = « les Tilleuls »)
+#     (« M. Rouxel », « les Gaudin », « M. et Mme Gaudin », « SCI Les Tilleuls » = « les Tilleuls »)
 #   reserves_remplacement : réserves levées quand la note établit le remplacement de l'ouvrage
 #     (chacune doit figurer mot pour mot dans les réserves d'une règle ci-dessus : un test le vérifie)
 #   types : mot ou abréviation → type d'ouvrage, lu dans la note ET dans la désignation du produit.
@@ -122,7 +122,7 @@ professionnel = ["local professionnel", "professionnel", "bureau", "bureaux", "c
 #   materiaux : mots qui désignent un matériau dans la référence ou la désignation d'un produit
 #   marques : mot cité dans la note → fournisseurs dont les produits restent seuls candidats
 [notes]
-titres = ["m", "m.", "mr", "monsieur", "mme", "madame", "mlle", "les", "des", "chez", "famille", "sci"]
+titres = ["m", "m.", "mr", "monsieur", "mme", "madame", "mlle", "et", "les", "des", "chez", "famille", "sci"]
 reserves_remplacement = [
     "La règle vise le remplacement de fenêtres existantes : à confirmer pour ce chantier.",
     "La règle vise le remplacement de baies existantes : à confirmer pour ce chantier.",
@@ -162,6 +162,25 @@ bois = ["bois", "chêne", "mélèze"]
 "kline" = ["K-Line"]
 "deceuninck" = ["Deceuninck"]
 "millet" = ["Millet Portes & Fenêtres"]
+
+# Activité de l'atelier (devis et poses, chargés depuis la base SQLite dans le graphe).
+#   jours_relance_devis : un devis envoyé ou relancé depuis au moins ce nombre de jours est à relancer
+#     (même règle et même valeur par défaut que les alertes de l'application)
+#   tolerance_pose_pct : une pose dépasse quand son écart dépasse ce pourcentage (idem alertes)
+#   statuts : valeur choisie par le LLM → statuts du suivi des devis ; « en_attente » = sans réponse
+#   lignes_max : nombre de devis ou de poses détaillés dans une réponse (le compte, lui, est complet)
+[activite]
+jours_relance_devis = 10
+tolerance_pose_pct = 10
+lignes_max = 8
+
+[activite.statuts]
+brouillon = ["brouillon"]
+envoye = ["envoyé"]
+relance = ["relancé"]
+en_attente = ["envoyé", "relancé"]
+signe = ["signé"]
+perdu = ["perdu"]
 
 # Appels au LLM (Groq, offre gratuite : 10 requêtes/minute, 100/jour, 8 000 tokens/minute).
 #   requetes_par_minute, tokens_par_minute : limites sur les 60 dernières secondes ; un appel

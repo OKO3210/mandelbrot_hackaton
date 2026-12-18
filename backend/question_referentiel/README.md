@@ -236,6 +236,11 @@ RETURN chemin, lien
                                                        cotes, remplacement, remplacementPassage,
                                                        incertitudes, motif})
                                                        └─[:CORRESPOND_A {confiance}]─►(:Produit)
+
+(:Client)◄─[:POUR_CLIENT]─(:Devis {num, date, ville, montant, tva, statut, relance, remarque})
+    ▲                          └─[:COMPREND]─►(:Ouvrage {nom})─[:CORRESPOND_A {confiance}]─►(:Produit)
+    └──────[:POUR_CLIENT]─(:Pose {id, date, equipe, ville, heuresPrevues,      ▲
+                                  heuresReelles, ecartPct, note})─[:POSE_DE]───┘
 ```
 
 - Notes : unicité de `Client.nom` et `Chantier.note` ; un ouvrage est identifié par son passage dans
@@ -251,6 +256,33 @@ RETURN chemin, lien
   L'Excel leur donne 5,5 %, mais elles ne servent jamais à déterminer une TVA. Un test vérifie
   cette absence.
 
+## Activité de l'atelier : devis et poses
+
+Les 95 devis, leurs 175 lignes et les 109 poses de la base SQLite des imports (`data/clean/base.db`)
+sont chargés dans le graphe, sans LLM (`ingestion/activite_sqlite.py`, `graphe/chargement_activite.py`).
+
+- **Un seul client par personne :** « M. et Mme Gaudin » (suivi des devis) est ramené au client
+  « Gaudin » de la note de chantier (même règle sans titre, casse ni accent que pour les questions).
+  Un devis des Gaudin est donc relié à leur note, et la note à ses produits et à leurs règles.
+- **Types d'ouvrage :** les lignes de devis et les poses nomment un type (« Fenêtre PVC 2 vantaux »),
+  pas une référence. Chaque type est relié aux produits par la règle des notes (`lier`) : type,
+  matériau, vantaux. « Fenêtre alu 1 vantail » n'a aucun produit (KL-FEN-ALU-01 a 2 vantaux) : pas de
+  lien approchant.
+- **Rien n'est complété :** un statut vide reste inconnu (22 devis), une pose sans heures réelles
+  n'est pas comptée dans les dépassements.
+- **Relançable :** `MERGE` sur `Devis.num`, `Pose.id` (date|équipe|client|ouvrage) et `Ouvrage.nom` ;
+  les propriétés sont remplacées (un statut qui change est mis à jour) et les liens refaits.
+
+À la question, deux sujets s'ajoutent à l'outil du LLM, toujours un seul appel :
+- `devis` : filtres client, statut (`en_attente` = envoyé ou relancé), ouvrage, `a_relancer` (envoyé ou
+  relancé depuis au moins 10 jours, la règle des alertes) ; calcul liste, nombre, total, plus élevé,
+  plus faible ;
+- `pose` : filtres client, équipe, ouvrage, `depassement` (écart de plus de 10 %, la règle des alertes).
+
+Le code filtre, compte et rédige ; chaque devis cité est en source, et la note du client est ajoutée
+quand il en a une. La page ouverte (`page` dans la requête, envoyée par Woody) est donnée au LLM :
+sur la page Devis, « combien sont signés ? » est une demande sur les devis.
+
 ## Lancement
 
 Depuis la racine du projet, avec le venv :
@@ -260,6 +292,7 @@ python -m backend.question_referentiel.graphe.chargement  # charge l'Excel dans 
 python -m backend.question_referentiel.ner.extraction_entites extraire  # notes → notes_chantier.json (1 requête Groq par note)
 python -m backend.question_referentiel.ner.extraction_entites extraire note_02.txt  # seulement cette note, les autres gardées
 python -m backend.question_referentiel.ner.extraction_entites charger   # notes_chantier.json validé → Neo4j (relançable)
+python -m backend.question_referentiel.graphe.chargement_activite  # devis et poses de data/clean/base.db → Neo4j (relançable)
 python -m uvicorn backend.main:app --reload           # API sur http://127.0.0.1:8000 (/docs)
 ```
 
