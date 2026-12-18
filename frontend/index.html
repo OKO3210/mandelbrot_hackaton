@@ -17,15 +17,16 @@
         <a class="button" href="/pre-devis/"><span data-icon="plus"></span>Nouveau pré-devis</a>
       </div>
     </div>
+    <p id="synthese" aria-live="polite"></p>
     <p id="error" class="error" role="alert" hidden></p>
     <section class="metrics" id="metrics" aria-label="Indicateurs de l’atelier"></section>
     <div class="overview">
       <section class="panel graph">
         <div class="section-head">
-          <h2>Chiffre d’affaires</h2>
+          <h2>Chiffre d’affaires facturé HT</h2>
           <div class="select small"><select id="group" aria-label="Regrouper par"><option value="1">Mensuel</option><option value="3">Trimestriel</option></select><span data-icon="down"></span></div>
         </div>
-        <div class="legend"><span>Facturé</span><span>Devis signés</span></div>
+        <div class="legend"><span>Facturé HT, d’après le journal des ventes</span></div>
         <div id="chart"></div>
       </section>
       <section class="panel watch">
