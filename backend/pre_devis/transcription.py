@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from io import BytesIO
 from threading import Lock
@@ -12,7 +13,7 @@ _VOCABULAIRE = "Somfy, RAL, PVC, aluminium, galandage, dormant, baie vitrée, va
 def _modele():
     from faster_whisper import WhisperModel
 
-    return WhisperModel("small", device="cpu", compute_type="int8")
+    return WhisperModel(os.environ.get("WHISPER_MODELE", "small"), device="cpu", compute_type="int8")
 
 
 def transcrire(audio: bytes) -> str:

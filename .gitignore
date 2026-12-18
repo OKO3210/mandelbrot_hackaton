@@ -230,6 +230,7 @@ data/referentiels/*
 data/clean/*
 !data/clean/.gitkeep
 data/factures-local/
+donnees.zip.b64
 
 # Système
 .DS_Store
