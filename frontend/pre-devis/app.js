@@ -48,7 +48,9 @@ function updateSteps() {
   const hasLines = byId("lines").children.length > 0;
   const hasNote = byId("note").value.trim() !== "" || hasLines;
   const hasEstimate = estimation !== null && !byId("result").hidden;
-  const current = estimation?.statut === "validé" ? 5 : hasEstimate ? 4 : hasNote ? 2 : 1;
+  // L'estimation est « faite » quand toutes les lignes sont chiffrées avec leur TVA (total TTC connu).
+  const current = estimation?.statut === "validé" ? 5
+    : hasEstimate && estimation.total_ttc != null ? 4 : hasEstimate ? 3 : hasNote ? 2 : 1;
   for (const [index, step] of [...byId("etapes").children].entries()) {
     const state = index + 1 < current ? "fait" : index + 1 === current ? "en-cours" : "a-venir";
     step.dataset.etat = state;

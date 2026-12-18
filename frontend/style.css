@@ -335,6 +335,11 @@ summary {color:var(--green);font-weight:550}
   /* Menu ouvert sur téléphone : Woody passe dessous au lieu de le couvrir */
   .drawer :is(.woody-launcher,.woody) {visibility:hidden}
 }
+@media(max-width:720px) {
+  /* Sur téléphone, Woody devient un bouton rond : le texte reste lu par les lecteurs d'écran */
+  body .woody-launcher {padding:.3rem;border-radius:50%}
+  body .woody-launcher span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 
 /* Animations sobres : apparition des blocs, tracé de la courbe (coupées si moins d'animations demandé) */
 @keyframes apparait {from {opacity:0;transform:translateY(8px)} to {opacity:1;transform:none}}
@@ -405,7 +410,7 @@ input[aria-invalid="true"],select[aria-invalid="true"] {border-color:#b42318;bac
 .bascule {display:flex;background:#fff;border:1px solid #dfe3dd;border-radius:10px;padding:3px}
 .bascule button {background:none;color:var(--ink);border:0;border-radius:7px;min-height:36px;padding:0 14px}
 .bascule button:hover:not(:disabled) {background:#f1f5f2;color:var(--green)}
-.bascule button[aria-pressed="true"] {background:var(--green);color:#fff}
+.bascule button[aria-pressed="true"],.bascule button[aria-pressed="true"]:hover:not(:disabled) {background:var(--green);color:#fff}
 .mois-nav {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .mois-nav button.secondary {width:40px;min-height:40px;padding:0;font-size:18px}
 .mois-nav h2 {font-size:20px;min-width:170px;text-align:center}
