@@ -58,7 +58,9 @@
 .woody button { cursor: pointer; }
 .woody button:disabled { opacity: .65; cursor: wait; }
 .woody button.woody-expand,
-.woody button.woody-close {
+.woody button.woody-close,
+.woody button.woody-clear {
+  flex: 0 0 2rem;
   align-self: flex-start;
   width: 2rem;
   height: 2rem;
@@ -70,6 +72,10 @@
   font-size: 1.35rem;
 }
 .woody button.woody-expand { margin-left: auto; font-size: 1.1rem; }
+#woody-confirm-clear button[value="clear"] {
+  background: #9c352c;
+  color: #fff;
+}
 #woody-messages {
   flex: 1 1 0;
   min-height: 2rem;
@@ -101,7 +107,7 @@
   border: 1px solid #e1e8e0;
   border-radius: 1rem .35rem 1rem 1rem;
 }
-.woody-message p { margin: 0; color: inherit; }
+.woody-message p { margin: 0; color: inherit; white-space: pre-line; }
 .woody-message strong { font-size: .8rem; }
 .woody-message ul {
   font-size: .8rem;
@@ -165,4 +171,14 @@
   color: #fff;
   font-size: 1.3rem;
   font-weight: 700;
+}
+
+.woody .woody-suggestion {
+  justify-self: start;
+  padding: .45rem .75rem;
+  border: 1px solid #9aafa3;
+  border-radius: 1rem;
+  background: #fff;
+  color: #174b37;
+  text-align: left;
 }

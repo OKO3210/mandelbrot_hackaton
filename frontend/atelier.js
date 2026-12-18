@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { installerWoody } from './chatbot/woody.js';
 export { icon };
 export const $ = id => document.getElementById(id);
 export const escape = value => String(value ?? '—').replace(/[&<>"']/g, c =>
@@ -118,8 +119,12 @@ $('settings').onclick = () => {
     loadAlerts();
   };
 };
+function readAlerts() {
+  return read('/api/alertes?' + new URLSearchParams(settings));
+}
+
 export function loadAlerts() {
-  read('/api/alertes?' + new URLSearchParams(settings)).then(items => {
+  readAlerts().then(items => {
     const count = items.filter(item => item.nombre).length;
     $('badge').hidden = !count;
     $('badge').textContent = count;
@@ -158,3 +163,11 @@ document.addEventListener('keydown', e => {
 if (!navigator.platform.includes('Mac')) document.querySelector('kbd').textContent = 'Ctrl K';
 if (!['/', '/alertes/'].includes(current)) loadAlerts();
 
+
+installerWoody(current, {
+  lire: read,
+  lireTableau: dashboard,
+  lireAlertes: readAlerts,
+  formatDate: date,
+  formatMontant: money,
+});
