@@ -1,7 +1,8 @@
 # Question au référentiel
 
 Bruno pose une question en français sur la TVA, un produit, une règle ou un accord fournisseur.
-L'API répond et cite sa source.
+L'API répond et cite sa source. Une question peut nommer un client (« la baie alu des Gaudin ») :
+l'âge, l'usage et le remplacement viennent alors de sa note de chantier.
 
 **Principe :** le LLM comprend la question et en extrait les demandes. Il ne rédige pas la réponse
 et ne décide jamais d'un taux, d'un seuil ou d'un accord : le code décide, à partir du graphe Neo4j
@@ -31,6 +32,8 @@ question ◄── réponse écrite par le code : une phrase par sujet, statut, 
 | `faits.py` | Âge du bâtiment, usage et date demandée, à partir des passages recopiés de la question. |
 | `recherche.py` | Des mots de Bruno aux références produit (index plein texte). |
 | `outils.py` | L'outil unique du LLM, l'exécution de chaque demande et la phrase écrite pour chaque type de réponse. |
+| `notes.py` | Notes de chantier : entités nommées (règles puis LLM), rattachement aux produits, extraction et chargement. |
+| `notes_chantier.json` | Résultat de l'extraction des 4 notes, relu et validé avant chargement. Versionné. |
 | `llm.py` | Appels à Groq : compteur sur 60 s, nouvelles tentatives, quota du jour, comptage des requêtes. |
 | `agent.py` | Un appel au LLM, puis assemblage de la réponse. |
 | `api.py` | `POST /api/referentiel/question` et `GET /health`. |
@@ -96,6 +99,108 @@ POST /api/referentiel/question  {"question": "Quelle TVA pour une baie alu, loge
 Les deux baies correspondent à « baie alu ». Elles ont la même décision, donc l'API répond sans
 demander laquelle.
 
+## Notes de chantier
+
+Les 4 notes de Bruno (`data/raw/05-Notes-de-chantier/note_01.txt` à `note_04.txt`, jamais modifiées)
+sont transformées une seule fois, hors ligne, en chantiers dans le graphe. Méthode : reconnaissance
+d'entités nommées (NER) avec une liste fermée de types, puis rattachement au référentiel (entity
+linking), d'après le cours « NLP et entités nommées » de Marine Prost.
+
+### Méthode
+
+1. **Types fermés :** CLIENT, OUVRAGE, MATERIAU, COTES, QUANTITE, ANNEE_LOGEMENT, USAGE, REMPLACEMENT.
+   Chaque entité garde son passage exact ; un passage absent de la note est rejeté, avec son motif.
+2. **Règles d'abord, LLM ensuite.**
+   - Règles seules pour les formes stables : année rattachée à un bâtiment (« maison 1978 »), cotes
+     (« 115x125 env. », « 240 »), quantité en tête d'ouvrage (« 3 VR »).
+   - Client : nom propre en tête de note, ou après « visite », « chez », « M. », « Mme » (« SCI »,
+     « Copro. », « Mairie de » font partie du nom). Le LLM ne sert que si la règle échoue. Si les deux
+     se contredisent, le client reste vide et c'est signalé.
+   - Type d'ouvrage : mots et abréviations de l'onglet « tarifs perso » de Bruno (PE = porte d'entrée,
+     PF = porte-fenêtre, VR = volet roulant, VB = volet battant, fen = fenêtre). Le LLM ne sert que si la
+     règle échoue ; un désaccord est noté.
+   - LLM (Groq, un appel par note, schéma d'outil imposé) pour le reste : découpage des ouvrages,
+     matériau, usage, remplacement.
+3. **Garde-fous du code sur le LLM :** un usage doit nommer un local (« pour la cuisine » ne suffit
+   pas) ; un passage ne porte qu'un ouvrage ; un remplacement doit contenir un mot qui le dit
+   (« remplace », « dépose »… ou « neuf », « création »…) ; un client avec « ? » est rejeté.
+4. **Incertain = jamais complété :** « env. », « ?? » et forme spéciale (« cintrée ») deviennent des
+   incertitudes, lues sur la ligne entière de la note. Une quantité absente reste vide, jamais 1.
+   Deux années ou deux usages différents restent inconnus.
+5. **Rattachement aux produits, attributs comparés :** produits du même type d'ouvrage (type lu dans
+   leur désignation avec la même règle), sauf ceux qui contredisent un attribut de la note : nombre de
+   vantaux (« 2v », « 1 vantail »), matériau, marque citée (« somfy »). Un attribut inconnu d'un côté
+   ne contredit rien. Plusieurs produits, ou une note incertaine : `confiance: "a_valider"`. Aucun
+   produit : pas de lien, motif « aucun produit du catalogue ne correspond ».
+6. **Relecture humaine :** le résultat est écrit dans `notes_chantier.json`, relu et validé avant
+   d'être chargé. On ne corrige jamais le JSON à la main : on corrige l'outil et on relance.
+
+### Ce que le LLM a raté, et ce qui a été corrigé dans l'outil
+
+| Passage | Erreur du LLM | Correction |
+|---|---|---|
+| tous | 2 refus de Groq (400) : objets imbriqués rendus en texte | schéma de l'outil à plat |
+| note_01, note_04 | client vide pour « visite Gaudin » et « Rouxel mémo vocal », même avec une consigne précisée | règle d'abord pour le client |
+| « 3 VR élec » | ouvrage oublié | consigne : abréviations, un passage par ouvrage |
+| « 12 fen alu 1v + 6 PE » | deux fenêtres avec le même passage | un passage ne porte qu'un ouvrage ; type par règle (PE) |
+| « pour la cuisine » | usage « habitation » | l'usage doit nommer un local |
+| fenêtre PVC 2v (note_01, note_02) | candidats à 1 vantail et porte-fenêtre | attributs comparés : PVC-FEN-CONF-04 seul |
+| « 4 fenêtres pvc 2v, dont 1 cintrée » | passage coupé avant « (?? demander kpro) » | incertitudes lues sur la ligne ; « cintrée » = forme spéciale |
+| « il veut garder le bois » | `remplacement: false` | un remplacement doit contenir un mot qui le dit |
+
+**Provenance du JSON :** les notes 02 et 04 viennent de la dernière relance, avec la réponse brute du
+LLM conservée (`analyse_llm`). Les notes 01 et 03 viennent du passage précédent, sans réponse brute
+conservée (le champ a été ajouté ensuite). Les deux dernières règles ne les changent pas :
+- incertitudes lues sur la ligne entière et formes spéciales : leurs lignes ne contiennent ni « ?? »
+  ni forme spéciale (« env. » de la note 01 était déjà dans le passage) ;
+- remplacement justifié par un mot : le seul remplacement relevé, « remplace ancienne bois » (note 01),
+  contient « remplace » ; la note 03 n'en a aucun.
+
+Les autres règles (client, type, attributs) étaient déjà en place lors de ce passage. Une nouvelle
+extraction de ces deux notes conserverait la réponse brute.
+
+### Résultat chargé (validé le 18/12/2026)
+
+| Note | Client | Bâtiment | Ouvrage → produits |
+|---|---|---|---|
+| note_01 | Gaudin | maison de 1978, habitation | baie 240 alu, remplacement établi → KL-BAIE-ALU-02, KL-BAIE-GALAND-14 (`a_valider`) ; fenêtre 2v pvc 115x125 env. → PVC-FEN-CONF-04 (`a_valider`) ; 3 VR élec somfy → VR-ELEC-SOMFY-09 |
+| note_02 | Pasquier | habitation, âge absent | 4 fenêtres pvc 2v dont 1 cintrée → PVC-FEN-CONF-04 (`a_valider`) |
+| note_03 | SCI Tilleuls | usage inconnu (logements et local commercial) | 12 fen alu 1v → aucun ; 6 PE → BOIS-PORTE-MASSIF-07, KL-PORTE-ALU-03 (`a_valider`) |
+| note_04 | Rouxel | inconnu | porte d'entrée alu → KL-PORTE-ALU-03 ; volets battants bois → aucun |
+
+Ajouts au graphe : 16 nœuds (4 Chantier, 4 Client, 8 OuvrageReleve) et 20 relations (4 POUR_CLIENT,
+8 CONTIENT, 8 CORRESPOND_A).
+
+### À la question
+
+- Le LLM recopie le nom du client (champ `client`). Le code le cherche dans le graphe sans tenir
+  compte de la casse, des accents, ni de « M. », « Mme », « les », « des », « SCI »
+  (« SCI Les Tilleuls » = « les Tilleuls »). Client inconnu : `non_trouve`, sans deviner. Un nom
+  absent de la question est ignoré.
+- Seuls les produits rattachés aux ouvrages du chantier sont gardés. Aucun : `non_trouve`, avec les
+  ouvrages sans produit cités.
+- L'âge et l'usage viennent de la note ; ceux de la question priment ; une contradiction fait
+  demander une précision. Si la note ne donne pas l'âge, la réponse le dit.
+- Si la note établit le remplacement pour l'ouvrage, la réserve de remplacement disparaît et la
+  réponse cite le passage. Sinon la réserve reste, et la réponse dit pour quel ouvrage la note ne le
+  précise pas.
+- La note est ajoutée aux sources. Les règles métier (`regles.py`) ne changent pas.
+
+Essai réel du 18/12/2026 (2 requêtes) :
+- « Quelle TVA pour la baie alu des Gaudin ? » → 5,5 %, RGE-BAIE-02, « maison de 1978 (note_01.txt) »,
+  « Remplacement établi par la note : « remplace ancienne bois » », aucune réserve, note_01.txt en source.
+- « Quelle TVA pour la fenêtre de Mme Pasquier ? » → `precision_requise` : « Le bâtiment est-il achevé
+  depuis plus de 2 ans ? La note note_02.txt ne donne pas l'âge du logement. »
+
+### Chemin complet des Gaudin dans Neo4j
+
+```cypher
+MATCH chemin = (cl:Client {nom: "Gaudin"})<-[:POUR_CLIENT]-(ch:Chantier)-[:CONTIENT]->(o:OuvrageReleve)
+OPTIONAL MATCH lien = (o)-[:CORRESPOND_A]->(p:Produit)-[:APPARTIENT_A]->(:Categorie)<-[:S_APPLIQUE_A]-(r:Regle)
+WHERE r.type <> "majoration"
+RETURN chemin, lien
+```
+
 ## Schéma du graphe
 
 ```
@@ -106,7 +211,17 @@ demander laquelle.
    │                                                       mentionObligatoire, sourceReglementaire})
    └─[:FOURNI_PAR]──►(:Fournisseur {nom})─[:A_NEGOCIE]─►(:Accord {id, actifDeclare, remisePct,
                                                                   dateFin, note})
+
+(:Client {nom})◄─[:POUR_CLIENT]─(:Chantier {note, annee, logement, usage, incertitudes})
+                                     │
+                                     └─[:CONTIENT]─►(:OuvrageReleve {passage, ouvrage, quantite, materiau,
+                                                       cotes, remplacement, remplacementPassage,
+                                                       incertitudes, motif})
+                                                       └─[:CORRESPOND_A {confiance}]─►(:Produit)
 ```
+
+- Notes : unicité de `Client.nom` et `Chantier.note` ; un ouvrage est identifié par son passage dans
+  son chantier. `MERGE … ON CREATE SET` : relançable sans doublon, un nœud déjà chargé ne change pas.
 
 - Contrainte d'unicité par type de nœud : `ref`, `nom`, `code`, `nom`, `id`.
 - Montants en centimes entiers, dates au format Date de Neo4j.
@@ -124,14 +239,17 @@ Depuis la racine du projet, avec le venv :
 
 ```bash
 python -m backend.question_referentiel.chargement     # charge l'Excel dans Neo4j (relançable)
+python -m backend.question_referentiel.notes extraire # notes → notes_chantier.json (1 requête Groq par note)
+python -m backend.question_referentiel.notes extraire note_02.txt   # seulement cette note, les autres gardées
+python -m backend.question_referentiel.notes charger  # notes_chantier.json validé → Neo4j (relançable)
 python -m uvicorn backend.main:app --reload           # API sur http://127.0.0.1:8000 (/docs)
 ```
 
 Tests :
 
 ```bash
-python -m pytest -m "not groq"                        # tout sauf l'appel réel : 212 tests, ~5 s
-python -m pytest -m "not neo4j and not groq"          # sans réseau
+python -m pytest -m "not groq"                        # tout sauf l'appel réel : 298 tests
+python -m pytest -m "not neo4j and not groq"          # sans réseau : 270 tests
 python -m pytest -m groq -s                           # le test réel avec Groq (1 requête)
 ```
 
@@ -223,5 +341,23 @@ Les valeurs vont dans `.env`, exclu de Git. `.env.example` donne les noms, sans 
   Python. Le bundle `certifi` est utilisé, et la vérification TLS reste active.
 - **AuraDB Free** se met en pause après 72 h sans activité. `/health` et la route de question
   renvoient alors une erreur 503 explicite.
+- **Notes de chantier :**
+  - extraction faite sur 4 notes seulement, et corrigée sur ces mêmes notes : les règles (client,
+    type, attributs, garde-fous) n'ont pas été éprouvées sur des notes jamais vues ;
+  - la règle du client attend une majuscule (« gaudin » écrit en minuscules n'est pas reconnu) et ne
+    lit qu'un seul nom : deux noms propres après « chez » ou « M. » la font échouer, et le LLM décide ;
+  - le rattachement compare type, vantaux, matériau et marque ; pas les cotes ni la couleur. Les liens
+    `a_valider` sont gardés tels quels : la TVA est donnée si tous les candidats ont la même décision ;
+  - le remplacement n'est lu que dans la note : la question ne peut pas l'établir ;
+  - une `precision_requise` n'a pas de source, même quand l'âge manque dans la note (comportement
+    existant du module) ;
+  - le chargement ne modifie pas un nœud existant : une note relue après correction de l'outil exige
+    de supprimer son chantier avant de recharger ;
+  - les notes 01 et 03 n'ont pas de réponse brute du LLM conservée (voir « Provenance du JSON »).
+- **Base partagée :** l'instance AuraDB contient aussi des nœuds `Attestation`, `Condition`, une
+  relation `EXIGE` et des liens `S_APPLIQUE_A` des majorations vers les catégories, créés hors de ce
+  module (probablement la branche `feat/25-woody-graphe`). Les 3 tests de `test_chargement.py` qui
+  comparent les effectifs et les règles à l'Excel échouent tant que ces liens existent. La TVA n'est
+  pas touchée : une majoration n'est jamais choisie pour une catégorie.
 - **Pré-devis :** le module pré-devis calcule la TVA avec sa propre logique. Les deux modules
   peuvent donner des résultats différents tant qu'ils ne partagent pas `determiner_tva`.
