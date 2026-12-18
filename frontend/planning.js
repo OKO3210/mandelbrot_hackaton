@@ -89,12 +89,13 @@ function detail() {
     ${depasse(p) ? '<a href="#" id="pourquoi">Demander à Woody pourquoi →</a>' : ''}`;
   $('pourquoi')?.addEventListener('click', event => {
     event.preventDefault();
-    // Prépare la question sans l'envoyer : l'artisan garde la main (et le quota du LLM).
-    if ($('woody-panel')?.hidden) $('woody-open').click();
-    const champ = $('woody-question');
-    if (!champ) return;
-    champ.value = `Pourquoi la pose chez ${p.client} du ${date(p.date_pose)} a-t-elle dépassé le temps prévu ?`;
-    champ.focus();
+    document.dispatchEvent(new CustomEvent('woody:preparer-question', {detail:{
+      texte: `Pourquoi la pose chez ${p.client} du ${date(p.date_pose)} a-t-elle dépassé le temps prévu ?`,
+      selection: {
+        type: 'pose', date_pose: p.date_pose, client: p.client,
+        ouvrage: p.ouvrage, equipe: p.equipeSource, ville: p.ville,
+      },
+    }}));
   });
 }
 
@@ -160,7 +161,7 @@ function lundiDe(texte) {
 }
 
 function installer(lignes) {
-  poses = lignes.map((p, i) => ({...p, i, equipe:equipe(p.equipe)}));
+  poses = lignes.map((p, i) => ({...p, i, equipeSource:p.equipe, equipe:equipe(p.equipe)}));
   if (!poses.length) throw Error('Aucune pose dans la base. Importez le planning des poses.');
   const equipes = [...new Set(poses.map(p => p.equipe))].sort();
   for (const nom of equipes) $('equipe').add(new Option(nom, nom));

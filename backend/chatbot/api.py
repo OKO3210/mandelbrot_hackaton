@@ -4,7 +4,7 @@ import re
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ..config import EXEMPLES
@@ -14,16 +14,28 @@ from ..pre_devis.rapprochement import DIMENSIONS, MATERIAUX, OUVERTURES, caracte
 from ..pre_devis.referentiel import texte_normalise
 from ..pre_devis.tva import ContexteTva, expliquer_reference_manquante, proposer_tva
 from ..question_referentiel.modeles import ReponseQuestion, Source
+from ..question_referentiel.regles_metier.tva_et_accords import nombre_fr
+from ..tableau_de_bord.api import planning
 from . import raccord
 
 router = APIRouter(prefix="/api/woody", tags=["Woody"])
+
+
+class SelectionPose(BaseModel):
+    type: Literal["pose"]
+    date_pose: date
+    client: str = Field(max_length=250)
+    ouvrage: str | None = Field(default=None, max_length=500)
+    equipe: str | None = Field(default=None, max_length=150)
+    ville: str | None = Field(default=None, max_length=150)
 
 
 class Question(BaseModel):
     texte: str = Field(min_length=1, max_length=500)
     reference: str | None = Field(default=None, max_length=100)
     contexte: ContexteTva = Field(default_factory=ContexteTva)
-    page: str | None = Field(default=None, max_length=40)      # page ouverte, pour les questions courtes
+    page: str | None = Field(default=None, max_length=40)
+    selection: SelectionPose | None = None
 
 
 CHAMPS_PRODUIT = {
@@ -44,7 +56,7 @@ class Reponse(BaseModel):
     sources: list[str] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
     reserves: list[str] = Field(default_factory=list)
-    moteur: Literal["graphe", "secours"] = "secours"
+    moteur: Literal["graphe", "secours", "base_locale"] = "secours"
 
 
 def cite_produit(produit) -> str:
@@ -80,14 +92,75 @@ def depuis_harold(reponse: ReponseQuestion) -> Reponse:
     )
 
 
+def expliquer_pose(selection: SelectionPose) -> Reponse:
+    """Retrouve la fiche du planning et distingue l'écart mesuré de sa cause."""
+    identite = selection.model_dump(mode="json", exclude={"type"})
+    try:
+        fiches = [
+            pose for pose in planning()
+            if all(pose.get(champ) == valeur for champ, valeur in identite.items())
+        ]
+    except HTTPException as erreur:
+        if erreur.status_code != 503:
+            raise
+        return Reponse(statut="precision", texte="Le planning local est indisponible. Réessaie quand il sera accessible.",
+                       moteur="base_locale")
+
+    if len(fiches) != 1:
+        texte = ("Cette pose n’est plus dans le planning. Sélectionne à nouveau sa fiche." if not fiches
+                 else "Plusieurs fiches correspondent à cette pose. Je ne peux pas attribuer l’écart à une fiche unique.")
+        return Reponse(statut="precision", texte=texte, moteur="base_locale")
+
+    pose = fiches[0]
+    prevu, reel = pose["heures_prevues"], pose["heures_reelles"]
+    titre = f"Pose chez {selection.client} du {selection.date_pose:%d/%m/%Y}"
+    source = f"Planning des poses · {selection.client} · {selection.date_pose:%d/%m/%Y}"
+    if prevu is None or reel is None:
+        return Reponse(statut="precision", texte=f"{titre}. Les heures prévues ou réelles manquent pour calculer l’écart.",
+                       sources=[source], moteur="base_locale")
+
+    ecart = reel - prevu
+    texte = f"{titre}. {nombre_fr(prevu)} h prévues et {nombre_fr(reel)} h réelles."
+    if ecart > 0:
+        pourcentage = f" (+{nombre_fr(100 * ecart / prevu)} %)" if prevu > 0 else ""
+        texte += f" La pose a dépassé le temps prévu de {nombre_fr(ecart)} h{pourcentage}."
+    elif ecart < 0:
+        texte += f" La pose a pris {nombre_fr(-ecart)} h de moins que prévu."
+    else:
+        texte += " Le temps réel correspond au temps prévu."
+
+    note = (pose["note"] or "").strip()
+    if note:
+        texte += f" Note de pose « {note} »."
+    if ecart > 0:
+        if not note or re.sub(r"[^a-z]", "", texte_normalise(note)) in {"ras", "rienasignaler", "aucune"}:
+            texte += " La cause du dépassement n’est pas renseignée."
+        else:
+            texte += " La note est le seul élément de contexte disponible sur cette fiche."
+    return Reponse(statut="reponse", texte=texte, sources=[source], moteur="base_locale")
+
+
 @router.post("/question")
 def repondre(question: Question) -> Reponse:
-    """Le graphe d'abord ; en cas de panne ou de « non trouvé », le moteur de secours (regex)."""
+    """Consulte la fiche sélectionnée ou utilise le graphe pour une question libre."""
+    if question.page == "Planning de pose" and question.selection is not None:
+        return expliquer_pose(question.selection)
+
     aujourd_hui = date.today()
     requete = raccord.vers_harold(question.texte, question.reference, question.contexte, aujourd_hui,
                                   page=question.page)
     reponse = raccord.interroger_graphe(requete, aujourd_hui)
-    return depuis_harold(reponse) if reponse else repondre_par_regex(question)
+    if reponse:
+        return depuis_harold(reponse)
+    secours = repondre_par_regex(question)
+    if secours.statut == "hors_sujet" and question.page in {
+        "Tableau de bord", "Devis", "Planning de pose", "Factures", "Alertes"
+    }:
+        texte = f"Je n’ai pas trouvé de donnée pour répondre à cette question sur la page {question.page}."
+        if question.page == "Planning de pose":
+            texte += " Pour vérifier un dépassement précis, ouvre la fiche de la pose et clique sur « Demander à Woody pourquoi »."
+        return Reponse(statut="precision", texte=texte)
+    return secours
 
 
 def repondre_par_regex(question: Question) -> Reponse:
