@@ -27,6 +27,12 @@ class TestTableauDeBord(unittest.TestCase):
                 self.assertEqual(reponse.status_code, 200)
                 self.assertIn('href="/style.css"', reponse.text)
 
+    def test_le_front_est_revalide_a_chaque_chargement(self):
+        # Sans cela, le navigateur réaffiche l'ancien CSS après une mise à jour.
+        for chemin in ("/", "/style.css", "/planning.js"):
+            with self.subTest(chemin=chemin):
+                self.assertEqual(self.client.get(chemin).headers["cache-control"], "no-cache")
+
     def test_absence_de_base_ne_cree_pas_de_fichier(self):
         self.assertTrue(self.client.get("/api/tableau-de-bord").json()["demo"])
         self.assertEqual(self.client.get("/api/planning").status_code, 503)

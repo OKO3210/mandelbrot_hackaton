@@ -18,6 +18,20 @@ from backend.pre_devis.api import router as pre_devis_router
 from backend.question_referentiel.orchestration.routes_api import router as question_referentiel_router
 from backend.tableau_de_bord.api import router as tableau_router
 
+
+class FrontSansCache(StaticFiles):
+    """Fichiers du front avec « Cache-Control: no-cache ».
+
+    Le navigateur garde sa copie mais la revérifie à chaque chargement (ETag) :
+    après une mise à jour, il ne réaffiche plus l'ancien CSS ou l'ancien JS.
+    """
+
+    async def get_response(self, path, scope):
+        reponse = await super().get_response(path, scope)
+        reponse.headers["Cache-Control"] = "no-cache"
+        return reponse
+
+
 app = FastAPI(title="Ateliers Michel — Copilote")
 
 app.include_router(pre_devis_router)
@@ -28,4 +42,4 @@ app.include_router(question_referentiel_router)
 
 app.include_router(woody_router)
 
-app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")
+app.mount("/", FrontSansCache(directory=FRONTEND, html=True), name="frontend")
