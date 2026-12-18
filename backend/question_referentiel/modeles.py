@@ -111,6 +111,49 @@ class Chantier(Noeud):
     incertitudes: list[str] = []
 
 
+# --- Activité de l'atelier (base SQLite des devis et du planning) ---------------------------
+
+class Ouvrage(Noeud):
+    """Type d'ouvrage du suivi des devis de Bruno (« Fenêtre PVC 2 vantaux »), relié aux produits du
+    catalogue par la même règle que les notes. Plusieurs produits : confiance « a_valider »."""
+
+    RELATIONS = frozenset({"produits", "confiance"})
+
+    nom: str
+    produits: list[str] = []
+    confiance: Literal["unique", "a_valider"] | None = None
+
+
+class Devis(Noeud):
+    RELATIONS = frozenset({"client", "ouvrages"})
+
+    num: str
+    date: date
+    client: str
+    ville: str | None = None
+    montant: float | None = None
+    tva: float | None = None
+    statut: str | None = None      # brouillon, envoyé, relancé, signé, perdu ; vide dans le suivi : inconnu
+    relance: bool = False
+    remarque: str | None = None
+    ouvrages: list[str] = []
+
+
+class Pose(Noeud):
+    RELATIONS = frozenset({"client", "ouvrage"})
+
+    id: str                        # date|équipe|client|ouvrage : le planning n'a pas d'identifiant
+    date: date
+    equipe: str | None = None
+    client: str
+    ville: str | None = None
+    ouvrage: str
+    heures_prevues: float | None = None
+    heures_reelles: float | None = None
+    ecart_pct: float | None = None
+    note: str | None = None
+
+
 # --- Résultats des règles métier ------------------------------------------------------------
 
 class DecisionTva(BaseModel):
@@ -145,13 +188,16 @@ Statut = Literal["repondu", "precision_requise", "donnee_manquante", "non_trouve
 
 
 class Referentiel(BaseModel):
-    """Le référentiel tel que lu dans le graphe : 14 produits, 9 règles, 5 accords, et les chantiers
-    relevés dans les notes."""
+    """Le référentiel tel que lu dans le graphe : 14 produits, 9 règles, 5 accords, les chantiers
+    relevés dans les notes, et l'activité de l'atelier (devis, poses, types d'ouvrage)."""
 
     produits: list[Produit]
     regles: list[Regle]
     accords: list[Accord]
     chantiers: list[Chantier] = []
+    ouvrages: list[Ouvrage] = []
+    devis: list[Devis] = []
+    poses: list[Pose] = []
 
 
 class Source(BaseModel):
@@ -174,6 +220,7 @@ class QuestionRequete(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
     logement_plus_de_2_ans: bool | None = None
     usage: Literal["habitation", "professionnel"] | None = None
+    page: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None   # page de l'appli
 
 
 class ReponseQuestion(BaseModel):

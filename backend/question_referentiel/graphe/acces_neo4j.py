@@ -10,7 +10,7 @@ from neo4j import GraphDatabase, TrustCustomCAs
 
 import backend.config  # noqa: F401  (charge .env avant de lire les variables NEO4J_*)
 
-from ..modeles import Accord, Chantier, OuvrageReleve, Produit, Referentiel, Regle
+from ..modeles import Accord, Chantier, Devis, Ouvrage, OuvrageReleve, Pose, Produit, Referentiel, Regle
 
 CONTRAINTES = [
     "CREATE CONSTRAINT produit_ref IF NOT EXISTS FOR (n:Produit) REQUIRE n.ref IS UNIQUE",
@@ -20,6 +20,9 @@ CONTRAINTES = [
     "CREATE CONSTRAINT accord_id IF NOT EXISTS FOR (n:Accord) REQUIRE n.id IS UNIQUE",
     "CREATE CONSTRAINT client_nom IF NOT EXISTS FOR (n:Client) REQUIRE n.nom IS UNIQUE",
     "CREATE CONSTRAINT chantier_note IF NOT EXISTS FOR (n:Chantier) REQUIRE n.note IS UNIQUE",
+    "CREATE CONSTRAINT ouvrage_nom IF NOT EXISTS FOR (n:Ouvrage) REQUIRE n.nom IS UNIQUE",
+    "CREATE CONSTRAINT devis_num IF NOT EXISTS FOR (n:Devis) REQUIRE n.num IS UNIQUE",
+    "CREATE CONSTRAINT pose_id IF NOT EXISTS FOR (n:Pose) REQUIRE n.id IS UNIQUE",
 ]
 
 # Un seul index plein texte sur les produits, leurs catégories et leurs fournisseurs :
@@ -102,12 +105,104 @@ RETURN ch {.*} AS proprietes, c.nom AS client, ouvrages
 ORDER BY proprietes.note
 """
 
+# Seuls les nœuds et liens des notes : les clients, POUR_CLIENT et CORRESPOND_A servent aussi à l'activité.
 COMPTER_NOTES = """
-MATCH (n) WHERE n:Chantier OR n:Client OR n:OuvrageReleve
+MATCH (n) WHERE n:Chantier OR n:OuvrageReleve
 RETURN labels(n)[0] AS cle, count(*) AS total
 UNION ALL
-MATCH ()-[r:POUR_CLIENT|CONTIENT|CORRESPOND_A]->()
+MATCH (:Chantier)-[:POUR_CLIENT]->(c:Client)
+RETURN 'Client' AS cle, count(DISTINCT c) AS total
+UNION ALL
+MATCH (:Chantier)-[r:POUR_CLIENT|CONTIENT]->()
 RETURN type(r) AS cle, count(*) AS total
+UNION ALL
+MATCH (:OuvrageReleve)-[r:CORRESPOND_A]->()
+RETURN type(r) AS cle, count(*) AS total
+"""
+
+# Activité de l'atelier. SET n = $proprietes : un statut ou une relance qui change est mis à jour.
+# Les liens d'un devis ou d'une pose sont refaits à chaque chargement : relançable sans doublon.
+CHARGER_OUVRAGES = """
+UNWIND $lignes AS ligne
+MERGE (o:Ouvrage {nom: ligne.proprietes.nom})
+SET o = ligne.proprietes
+WITH o, ligne
+OPTIONAL MATCH (o)-[ancien:CORRESPOND_A]->(:Produit)
+DELETE ancien
+WITH DISTINCT o, ligne
+UNWIND ligne.produits AS ref
+MATCH (p:Produit {ref: ref})
+MERGE (o)-[l:CORRESPOND_A]->(p)
+SET l.confiance = ligne.confiance
+"""
+
+CHARGER_DEVIS = """
+UNWIND $lignes AS ligne
+MERGE (d:Devis {num: ligne.proprietes.num})
+SET d = ligne.proprietes
+WITH d, ligne
+OPTIONAL MATCH (d)-[ancien:POUR_CLIENT|COMPREND]->()
+DELETE ancien
+WITH DISTINCT d, ligne
+MERGE (c:Client {nom: ligne.client})
+MERGE (d)-[:POUR_CLIENT]->(c)
+WITH d, ligne
+UNWIND ligne.ouvrages AS nom
+MATCH (o:Ouvrage {nom: nom})
+MERGE (d)-[:COMPREND]->(o)
+"""
+
+CHARGER_POSES = """
+UNWIND $lignes AS ligne
+MERGE (p:Pose {id: ligne.proprietes.id})
+SET p = ligne.proprietes
+WITH p, ligne
+OPTIONAL MATCH (p)-[ancien:POUR_CLIENT|POSE_DE]->()
+DELETE ancien
+WITH DISTINCT p, ligne
+MERGE (c:Client {nom: ligne.client})
+MERGE (p)-[:POUR_CLIENT]->(c)
+WITH p, ligne
+MATCH (o:Ouvrage {nom: ligne.ouvrage})
+MERGE (p)-[:POSE_DE]->(o)
+"""
+
+LIRE_OUVRAGES = """
+MATCH (o:Ouvrage)
+OPTIONAL MATCH (o)-[l:CORRESPOND_A]->(p:Produit)
+WITH o, p.ref AS ref, l.confiance AS confiance ORDER BY ref
+RETURN o {.*} AS proprietes, collect(ref) AS produits, head(collect(confiance)) AS confiance
+ORDER BY proprietes.nom
+"""
+
+LIRE_DEVIS = """
+MATCH (d:Devis)-[:POUR_CLIENT]->(c:Client)
+OPTIONAL MATCH (d)-[:COMPREND]->(o:Ouvrage)
+WITH d, c, o.nom AS nom ORDER BY nom
+RETURN d {.*} AS proprietes, c.nom AS client, collect(nom) AS ouvrages
+ORDER BY proprietes.num
+"""
+
+LIRE_POSES = """
+MATCH (p:Pose)-[:POUR_CLIENT]->(c:Client), (p)-[:POSE_DE]->(o:Ouvrage)
+RETURN p {.*} AS proprietes, c.nom AS client, o.nom AS ouvrage
+ORDER BY proprietes.id
+"""
+
+LIRE_CLIENTS = "MATCH (c:Client) RETURN c.nom AS nom ORDER BY nom"
+
+COMPTER_ACTIVITE = """
+MATCH (n) WHERE n:Devis OR n:Pose OR n:Ouvrage OR n:Client
+RETURN labels(n)[0] AS cle, count(*) AS total
+UNION ALL
+MATCH (:Devis)-[r:POUR_CLIENT|COMPREND]->()
+RETURN 'Devis-' + type(r) AS cle, count(*) AS total
+UNION ALL
+MATCH (:Pose)-[r:POUR_CLIENT|POSE_DE]->()
+RETURN 'Pose-' + type(r) AS cle, count(*) AS total
+UNION ALL
+MATCH (:Ouvrage)-[r:CORRESPOND_A]->()
+RETURN 'Ouvrage-' + type(r) AS cle, count(*) AS total
 """
 
 COMPTER = """
@@ -136,6 +231,11 @@ MATCH (f:Fournisseur)-[:A_NEGOCIE]->(a:Accord)
 RETURN a {.*} AS proprietes, f.nom AS fournisseur
 ORDER BY a.id
 """
+
+
+def en_dates(proprietes: dict) -> dict:
+    """Date Neo4j → date Python."""
+    return {cle: valeur.to_native() if hasattr(valeur, "to_native") else valeur for cle, valeur in proprietes.items()}
 
 
 def parametres_connexion(uri: str) -> tuple[str, dict]:
@@ -217,6 +317,42 @@ class Graphe:
         with self.driver.session(database=self.base) as session:
             session.execute_write(lambda tx: tx.run(CHARGER_CHANTIERS, lignes=lignes).consume())
 
+    def charger_activite(self, ouvrages: list[Ouvrage], devis: list[Devis], poses: list[Pose]) -> None:
+        """Types d'ouvrage, devis et poses dans une seule transaction : en cas d'erreur, rien n'est écrit."""
+        lignes_ouvrages = [{"proprietes": o.proprietes(), "produits": o.produits, "confiance": o.confiance}
+                           for o in ouvrages]
+        lignes_devis = [{"proprietes": d.proprietes(), "client": d.client, "ouvrages": d.ouvrages} for d in devis]
+        lignes_poses = [{"proprietes": p.proprietes(), "client": p.client, "ouvrage": p.ouvrage} for p in poses]
+
+        def ecrire(transaction):
+            transaction.run(CHARGER_OUVRAGES, lignes=lignes_ouvrages).consume()
+            transaction.run(CHARGER_DEVIS, lignes=lignes_devis).consume()
+            transaction.run(CHARGER_POSES, lignes=lignes_poses).consume()
+
+        with self.driver.session(database=self.base) as session:
+            session.execute_write(ecrire)
+
+    def compter_activite(self) -> dict[str, int]:
+        return {ligne["cle"]: ligne["total"] for ligne in self.lire(COMPTER_ACTIVITE)}
+
+    def clients(self) -> list[str]:
+        return [ligne["nom"] for ligne in self.lire(LIRE_CLIENTS)]
+
+    def ouvrages(self) -> list[Ouvrage]:
+        return [Ouvrage.model_validate({**ligne["proprietes"], "produits": ligne["produits"],
+                                        "confiance": ligne["confiance"]})
+                for ligne in self.lire(LIRE_OUVRAGES)]
+
+    def devis(self) -> list[Devis]:
+        return [Devis.model_validate({**en_dates(ligne["proprietes"]), "client": ligne["client"],
+                                      "ouvrages": ligne["ouvrages"]})
+                for ligne in self.lire(LIRE_DEVIS)]
+
+    def poses(self) -> list[Pose]:
+        return [Pose.model_validate({**en_dates(ligne["proprietes"]), "client": ligne["client"],
+                                     "ouvrage": ligne["ouvrage"]})
+                for ligne in self.lire(LIRE_POSES)]
+
     def compter_notes(self) -> dict[str, int]:
         return {ligne["cle"]: ligne["total"] for ligne in self.lire(COMPTER_NOTES)}
 
@@ -252,9 +388,11 @@ class Graphe:
         return accords
 
     def referentiel(self) -> Referentiel:
-        """Le référentiel entier (14 produits, 4 chantiers) : assez petit pour être relu à chaque question."""
+        """Le référentiel entier (14 produits, 4 chantiers, ~100 devis et ~100 poses) : assez petit pour être
+        relu à chaque question."""
         return Referentiel(produits=self.produits(), regles=self.regles(), accords=self.accords(),
-                           chantiers=self.chantiers())
+                           chantiers=self.chantiers(), ouvrages=self.ouvrages(), devis=self.devis(),
+                           poses=self.poses())
 
     def verifier(self) -> None:
         """Interroge réellement la base : lève une erreur si AuraDB est en pause ou injoignable."""
