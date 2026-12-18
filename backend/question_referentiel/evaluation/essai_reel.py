@@ -1,8 +1,8 @@
 """Essai réel de la route /api/referentiel/question : vrai Groq, vraie base Neo4j.
 
 Lancement, depuis la racine du projet :
-    python -m evaluation.essai_reel              # toutes les questions
-    python -m evaluation.essai_reel 3 5          # seulement les questions 3 et 5
+    python -m backend.question_referentiel.evaluation.essai_reel              # toutes les questions
+    python -m backend.question_referentiel.evaluation.essai_reel 3 5          # seulement les questions 3 et 5
 
 Chaque réponse brute est ajoutée à data/clean/essai_reel_groq.jsonl (ignoré par Git), pour l'analyser
 sans refaire d'appel. Le verdict « juste » est proposé par le script : il se valide à la main.

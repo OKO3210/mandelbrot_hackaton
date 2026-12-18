@@ -138,8 +138,8 @@ python -m pytest -m groq -s                           # le test réel avec Groq 
 Essai réel sur 17 questions, dont 7 pièges (vrai Groq, vraie base, une requête par question) :
 
 ```bash
-python -m evaluation.essai_reel            # toutes les questions
-python -m evaluation.essai_reel 3 7        # seulement les questions 3 et 7
+python -m backend.question_referentiel.evaluation.essai_reel            # toutes les questions
+python -m backend.question_referentiel.evaluation.essai_reel 3 7        # seulement les questions 3 et 7
 ```
 
 Les réponses brutes sont ajoutées à `data/clean/essai_reel_groq.jsonl` (ignoré par Git). Le verdict
@@ -149,17 +149,17 @@ défaut) plafonne les requêtes d'un lancement.
 **Résultat de l'essai du 17/12/2026 :** 10 questions justes sur 10 **après les corrections apportées
 pendant l'essai, sur ces mêmes questions** (schéma des outils qui refusait `null`, date de fin et
 compte des accords transmis au LLM). Ce n'est donc pas une évaluation indépendante : elle reste à
-faire sur des questions que le module n'a jamais vues (`evaluation/evaluation_ab.py`).
+faire sur des questions que le module n'a jamais vues (`backend/question_referentiel/evaluation/evaluation_ab.py`).
 
 **Questions pièges (11 à 17), même jour, après le passage à une réponse écrite par le code :** 7 justes
 sur 7, là encore **après des corrections apportées pendant l'essai, sur ces mêmes questions** (champs
 de l'outil rendus obligatoires, catégories du catalogue listées dans la description du produit).
 
 Évaluation A/B (référentiel entier dans le prompt, contre ce module), à lancer quand
-`evaluation/questions.csv` existe :
+`backend/question_referentiel/evaluation/questions.csv` existe :
 
 ```bash
-python -m evaluation.evaluation_ab         # une seule passe, réponses brutes dans data/clean/
+python -m backend.question_referentiel.evaluation.evaluation_ab         # une seule passe, réponses brutes dans data/clean/
 ```
 
 ## Variables d'environnement
