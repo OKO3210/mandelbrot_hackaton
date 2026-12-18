@@ -7,6 +7,8 @@
   <link rel="icon" href="/assets/logo.svg">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/dashboard.js"></script>
+  <link rel="stylesheet" href="/chatbot/woody.css">
+  <script src="/chatbot/woody.js" defer></script>
 </head>
 <body>
   <main>
@@ -38,5 +40,43 @@
       <div class="scroll" id="recent"></div>
     </section>
   </main>
+    <button class="woody-launcher" id="woody-open" type="button" aria-controls="woody-panel" aria-expanded="false">
+      <img src="/chatbot/woody-repond.png" alt="" width="42" height="42">
+      <span>Parler à Woody</span>
+    </button>
+    <section class="woody" id="woody-panel" role="dialog" aria-labelledby="woody-title" hidden>
+      <header class="woody-heading">
+        <img id="woody-avatar" src="/chatbot/woody-repond.png" alt="" width="68" height="68">
+        <div>
+          <h2 id="woody-title">Woody</h2>
+          <p>Pose une question sur le référentiel de l’atelier.</p>
+        </div>
+        <button class="woody-expand" id="woody-expand" type="button" aria-label="Agrandir Woody" title="Agrandir Woody" aria-pressed="false">⤢</button>
+        <button class="woody-close" id="woody-close" type="button" aria-label="Réduire Woody" title="Réduire Woody">−</button>
+      </header>
+      <div id="woody-messages" role="log" aria-label="Conversation avec Woody"></div>
+      <p id="woody-status" role="status"></p>
+      <form id="woody-form">
+        <fieldset id="woody-details" hidden>
+          <legend>Préciser les informations du chantier</legend>
+          <label for="woody-reference">Référence du produit</label>
+          <select id="woody-reference"><option value="">Choisir une référence</option></select>
+          <label for="woody-usage">Usage du local</label>
+          <select id="woody-usage"><option value="">D’après la note ou à préciser</option><option value="logement">Logement</option><option value="professionnel">Professionnel</option></select>
+          <label for="woody-date">Date d’achèvement si connue</label>
+          <input type="date" id="woody-date">
+          <label for="woody-year">Année d’achèvement si la date est inconnue</label>
+          <input type="number" id="woody-year" min="1000" max="9999">
+          <label for="woody-works">Nature des travaux</label>
+          <select id="woody-works"><option value="">D’après la note ou à préciser</option><option value="remplacement">Remplacement</option><option value="renovation">Rénovation</option><option value="autre">Autre</option></select>
+          <label for="woody-door">Pour une porte, donne-t-elle sur l’extérieur ?</label>
+          <select id="woody-door"><option value="">À préciser</option><option value="oui">Oui</option><option value="non">Non</option></select>
+        </fieldset>
+        <div class="woody-compose">
+          <input id="woody-question" aria-label="Ta question" required maxlength="500" placeholder="Écris ta question…">
+          <button id="woody-submit" type="submit" aria-label="Envoyer la question">↑</button>
+        </div>
+      </form>
+    </section>
 </body>
 </html>

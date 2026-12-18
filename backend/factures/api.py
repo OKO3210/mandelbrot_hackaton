@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
-from ..config import DATA
+from ..config import BASE, DATA
 from .factures_fournisseurs import lire_facture
 
 router = APIRouter(prefix="/api/factures", tags=["Factures fournisseurs"])
@@ -50,7 +50,7 @@ class FactureValidee(BaseModel):
 
 @contextmanager
 def connexion():
-    base = Path(os.environ.get("FACTURES_DB_PATH", DEFAULT_DATA / "factures.sqlite3"))
+    base = Path(os.environ.get("FACTURES_DB_PATH") or BASE)
     base.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(base, timeout=10)
     db.row_factory = sqlite3.Row

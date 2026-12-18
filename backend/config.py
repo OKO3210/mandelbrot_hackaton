@@ -23,3 +23,6 @@ REFERENTIEL = REFERENTIELS / "2-Referentiels-Ateliers-Michel.xlsx"
 NOTES_CHANTIER = RAW / "05-Notes-de-chantier"
 
 FRONTEND = RACINE / "frontend"
+
+# Question au référentiel : seuils et catégories transcrits de l'Excel (versionné, relu à la main).
+CORRESPONDANCES = RACINE / "backend" / "question_referentiel" / "correspondances.toml"
