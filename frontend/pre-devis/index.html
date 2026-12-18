@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pré-devis · Ateliers Michel</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/atelier.js"></script>
+  <script defer src="/pre-devis/app.js"></script>
+</head>
+<body>
+  <main>
+    <div class="page-head"><h1>Nouveau pré-devis</h1>
+      <a href="/catalogue/" class="more"><span data-icon="catalog"></span>Consulter le catalogue</a>
+    </div>
+    <ol class="etapes" id="etapes" aria-label="Étapes du pré-devis">
+      <li>Note de chantier</li><li>Ouvrages</li><li>Estimation</li><li>Validation</li>
+    </ol>
+    <section class="panel">
+      <div class="note-toolbar">
+        <h2><label for="note">1 · Note de chantier</label></h2>
+        <button id="dictate" type="button" class="secondary" aria-pressed="false" aria-describedby="dictation-status">
+          <span data-icon="mic"></span>
+          <span id="dictate-label">Dicter</span>
+        </button>
+      </div>
+      <textarea id="note" maxlength="4000" placeholder="Décrivez le chantier, les dimensions et les ouvrages à prévoir…"></textarea>
+      <p id="dictation-status" role="status"></p>
+      <div class="actions">
+        <button id="extract"><span data-icon="edit"></span>Extraire les ouvrages</button>
+        <button id="demo" class="secondary">Charger l’exemple Gaudin</button>
+        <button id="demo-tva" class="secondary">Tester une note sans référence</button>
+      </div>
+    </section>
+    <p id="status" role="status"></p>
+    <section class="panel">
+      <h2>2 · Ouvrages à confirmer</h2>
+      <div id="context"></div>
+      <div class="grid">
+        <label for="annee-achevement">Année d’achèvement du bâtiment
+          <input id="annee-achevement" type="number" min="1000" max="9999">
+        </label>
+        <label for="date-achevement">Date exacte si connue
+          <input id="date-achevement" type="date">
+        </label>
+      </div>
+      <div id="lines"></div>
+      <div class="actions">
+        <button id="add" class="secondary"><span data-icon="plus"></span>Ajouter un ouvrage</button>
+        <button id="price" disabled>Calculer</button>
+      </div>
+    </section>
+    <section class="panel" id="result" aria-live="polite" hidden></section>
+    <section class="panel" id="approval" aria-labelledby="approval-title" hidden>
+      <h2 id="approval-title">4 · Validation du pré-devis</h2>
+      <div class="approval-layout">
+        <div id="confirmations"></div>
+        <div>
+          <button id="approve" aria-describedby="approval-status" disabled>Valider le pré-devis</button>
+          <p id="approval-status" role="status"></p>
+        </div>
+      </div>
+    </section>
+    <dialog id="valide" class="valide" aria-labelledby="valide-titre">
+      <svg class="coche" viewBox="0 0 52 52" aria-hidden="true">
+        <circle cx="26" cy="26" r="23" pathLength="1"/>
+        <path d="M15 27l7.5 7.5L38 19" pathLength="1"/>
+      </svg>
+      <h2 id="valide-titre">Pré-devis validé</h2>
+      <p id="valide-client" class="valide-client"></p>
+      <dl class="valide-recap">
+        <div><dt>Ouvrages</dt><dd id="valide-ouvrages"></dd></div>
+        <div><dt>Total HT</dt><dd id="valide-ht"></dd></div>
+        <div><dt>TVA</dt><dd id="valide-tva"></dd></div>
+      </dl>
+      <p class="valide-ttc"><span>Total TTC</span><strong id="valide-ttc"></strong></p>
+      <p id="valide-quand" class="valide-quand"></p>
+      <p class="valide-rappel">Pense à reporter les sources et mentions sur le devis envoyé au client.</p>
+      <div class="actions">
+        <button id="valide-voir" type="button" class="secondary">Voir le récapitulatif</button>
+        <a class="button" href="/pre-devis/">Nouveau pré-devis</a>
+      </div>
+    </dialog>
+  </main>
+</body>
+</html>

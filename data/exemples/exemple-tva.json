@@ -1,0 +1,21 @@
+{
+  "note": "[Exemple fictif]\nSalon : déposer la vieille baie et poser 1 coulissante alu, 2,15 m × 2,10 m. Maison de 1978.",
+  "extraction": {
+    "client": null,
+    "annee_achevement": 1978,
+    "date_achevement": null,
+    "contraintes": [],
+    "lignes": [
+      {
+        "description": "Remplacement d’une baie coulissante aluminium",
+        "quantite": 1,
+        "dimensions": "2,15 m × 2,10 m",
+        "categorie": "Baies Vitrées",
+        "reference_suggeree": null,
+        "usage_local": "logement",
+        "nature_travaux": "remplacement",
+        "porte_exterieure": null
+      }
+    ]
+  }
+}

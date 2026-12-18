@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord · Ateliers Michel</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <main>
+    <div class="page-head">
+      <h1>Tableau de bord</h1>
+      <div class="actions">
+        <div class="select"><span data-icon="calendar"></span><select id="period" aria-label="Période"></select><span data-icon="down"></span></div>
+        <a class="button" href="/pre-devis/"><span data-icon="plus"></span>Nouveau pré-devis</a>
+      </div>
+    </div>
+    <p id="synthese" aria-live="polite"></p>
+    <p id="error" class="error" role="alert" hidden></p>
+    <section class="metrics" id="metrics" aria-label="Indicateurs de l’atelier"></section>
+    <div class="overview">
+      <section class="panel graph">
+        <div class="section-head">
+          <h2>Chiffre d’affaires facturé HT</h2>
+          <div class="select small"><select id="group" aria-label="Regrouper par"><option value="1">Mensuel</option><option value="3">Trimestriel</option></select><span data-icon="down"></span></div>
+        </div>
+        <div class="legend"><span>Facturé HT, d’après le journal des ventes</span></div>
+        <div id="chart"></div>
+      </section>
+      <section class="panel watch">
+        <div class="section-head"><h2>À surveiller</h2><a href="/alertes/" class="more">Tout voir <span data-icon="arrow"></span></a></div>
+        <div id="watchlist">Chargement…</div>
+      </section>
+    </div>
+    <section class="panel table-panel">
+      <div class="section-head"><h2>Derniers devis</h2><a id="all" href="/devis/" class="more">Voir tous les devis <span data-icon="arrow"></span></a></div>
+      <div class="scroll" id="recent"></div>
+    </section>
+  </main>
+</body>
+</html>

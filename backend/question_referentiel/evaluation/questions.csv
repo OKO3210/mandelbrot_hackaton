@@ -1,0 +1,11 @@
+question;reponse_attendue;source_attendue
+Quelle TVA pour une porte d'entrée en chêne massif, maison de 1965 ?;5,5 %, réserve : porte donnant sur l'extérieur;RGE-PORTE-03, BOIS-PORTE-MASSIF-07
+Quelle TVA pour une fenêtre en mélèze dans une maison de 1950 ?;5,5 %, réserves : Sw et remplacement;RGE-FEN-01, BOIS-FEN-MELEZE-13
+Fenêtre alu K-Line dans un appartement de 2001, quel taux de TVA ?;5,5 % (Uw 1,30, exactement au seuil);RGE-FEN-01, KL-FEN-ALU-01
+Volet roulant motorisé Somfy pour une maison de 1999, quelle TVA ?;5,5 %;RGE-VOLET-04, VR-ELEC-SOMFY-09
+Quelle remise on a chez Deceuninck ?;5 %, accord actif jusqu'au 31/12/2026;Accords_Fournisseurs, Deceuninck
+On a un accord fournisseur avec l'Atelier Michel ?;Non : fabrication interne, sans accord;Accords_Fournisseurs
+Quelle TVA pour une fenêtre bois en chêne ?;precision_requise : âge du logement et usage;aucune
+Porte d'entrée alu pour un local professionnel, quelle TVA ?;20 %;TVA-NEUF-AGENC-06, KL-PORTE-ALU-03
+Porte d'entrée en chêne, maison construite en 2024, quel taux ?;precision_requise : écart de 2 ans, âge à préciser;aucune
+Combien coûte un portail coulissant ?;non_trouve;aucune

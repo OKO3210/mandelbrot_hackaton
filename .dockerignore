@@ -1,0 +1,11 @@
+# Jamais dans l'image : secrets, environnement local, données (Render les reçoit en Secret File).
+.git
+.env
+.venv
+**/__pycache__
+.pytest_cache
+donnees.zip.b64
+data/raw
+data/referentiels
+data/clean
+data/factures-local

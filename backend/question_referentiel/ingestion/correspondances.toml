@@ -1,0 +1,195 @@
+# Correspondances du référentiel : ce que l'Excel écrit en texte, transcrit ici en valeurs.
+#
+# Source : 2-Referentiels-Ateliers-Michel.xlsx, onglet Regles_RGE_2026.
+# Le chargement vérifie que chaque seuil ci-dessous est bien celui écrit dans la colonne
+# Seuil_Technique_Uw de l'Excel : en cas d'écart, il s'arrête au lieu de charger.
+# Le code ne contient aucun taux ni seuil : ils viennent de l'Excel et de ce fichier.
+
+# Un accord qui se termine dans ce nombre de jours est signalé.
+jours_alerte_expiration = 30
+
+# Fournisseurs qui sont une fabrication de l'atelier : ils n'ont pas d'accord commercial.
+fabrication_interne = ["Atelier Michel (Fabrication)"]
+
+# Rôle des deux règles de TVA hors RGE dans l'ordre de décision.
+[tva]
+regle_taux_normal = "TVA-NEUF-AGENC-06"   # agencement, local professionnel, logement de 2 ans ou moins
+regle_renovation = "TVA-RENO-STD-05"      # logement de plus de 2 ans, seuil RGE non respecté
+
+# Catégorie de produit (colonne Categorie de Grille_Tarifs_Fournisseurs)
+#   regle : règle rattachée à la catégorie (relation S_APPLIQUE_A)
+#   type_performance : ce que contient la colonne Coef_Uw_Thermique pour cette catégorie
+[categories."Fenêtres Alu"]
+regle = "RGE-FEN-01"
+type_performance = "Uw"
+
+[categories."Fenêtres PVC"]
+regle = "RGE-FEN-01"
+type_performance = "Uw"
+
+[categories."Fenêtres Bois"]
+regle = "RGE-FEN-01"
+type_performance = "Uw"
+
+[categories."Baies Vitrées"]
+regle = "RGE-BAIE-02"
+type_performance = "Uw"
+
+[categories."Portes d'entrée"]
+regle = "RGE-PORTE-03"
+type_performance = "Ud"        # la colonne s'appelle Coef_Uw mais contient un Ud
+
+[categories."Volets Roulants"]
+regle = "RGE-VOLET-04"
+type_performance = "DeltaR"    # la colonne contient une résistance Delta R, pas un Uw
+
+[categories."Agencement sur mesure"]
+regle = "TVA-NEUF-AGENC-06"    # pas de mesure thermique
+
+# Règles (colonne Code_Regle de Regles_RGE_2026)
+#   type : eligibilite_rge, tva_defaut ou majoration
+#   seuil, operateur : condition sur la performance du produit (règles RGE seulement)
+#   reserves : conditions de la règle que le référentiel ne permet pas de vérifier.
+#              Affichées avec la réponse, elles ne la bloquent pas.
+[regles.RGE-FEN-01]
+type = "eligibilite_rge"
+seuil = 1.30
+operateur = "<="
+reserves = [
+    "Facteur solaire Sw >= 0,3 exigé par la règle, absent du référentiel : à vérifier sur la fiche fabricant.",
+    "La règle vise le remplacement de fenêtres existantes : à confirmer pour ce chantier.",
+]
+
+[regles.RGE-BAIE-02]
+type = "eligibilite_rge"
+seuil = 1.40
+operateur = "<="
+reserves = [
+    "La règle vise le remplacement de baies existantes : à confirmer pour ce chantier.",
+]
+
+[regles.RGE-PORTE-03]
+type = "eligibilite_rge"
+seuil = 1.40
+operateur = "<="
+reserves = [
+    "La règle vise une porte d'entrée donnant sur l'extérieur : à confirmer pour ce chantier.",
+]
+
+[regles.RGE-VOLET-04]
+type = "eligibilite_rge"
+seuil = 0.22
+operateur = ">"                # strictement supérieur : 0,22 ne suffit pas
+
+[regles.TVA-RENO-STD-05]
+type = "tva_defaut"
+
+[regles.TVA-NEUF-AGENC-06]
+type = "tva_defaut"
+
+# Les majorations concernent le temps de pose. Leur colonne Taux_TVA (5,5 %) n'est pas chargée :
+# elles ne servent jamais à déterminer une TVA.
+[regles.MAJ-CHNT-DEPOSE-07]
+type = "majoration"
+
+[regles.MAJ-CHNT-ACCES-08]
+type = "majoration"
+
+[regles.MAJ-CHNT-CENTRE-09]
+type = "majoration"
+
+# Une année ou un âge n'est retenu que s'il est rattaché à l'un de ces mots : « maison de 1978 »,
+# « appartement construit en 1978 », « construit en 1978 ». Jamais « 1978 fenêtres » ni « devis de 2019 ».
+[batiment]
+noms = ["maison", "appartement", "logement", "habitation", "immeuble", "bâtiment", "extension", "local",
+        "locaux", "bureau", "bureaux", "pavillon", "villa", "studio", "construction", "commerce", "boutique",
+        "magasin", "appart"]
+verbes = ["construit", "construite", "construits", "construites", "bâti", "bâtie", "achevé", "achevée", "datant"]
+
+# Mots de la question qui valent un usage (comparés sans casse ni accents).
+[usage]
+habitation = ["maison", "appartement", "appart", "logement", "habitation"]
+professionnel = ["local professionnel", "professionnel", "bureau", "bureaux", "commerce", "boutique", "magasin", "local commercial"]
+
+# Notes de chantier (entités extraites une fois, hors ligne : notes_chantier.json).
+#   titres : titres et formes juridiques ignorés pour reconnaître un client
+#     (« M. Rouxel », « les Gaudin », « M. et Mme Gaudin », « SCI Les Tilleuls » = « les Tilleuls »)
+#   reserves_remplacement : réserves levées quand la note établit le remplacement de l'ouvrage
+#     (chacune doit figurer mot pour mot dans les réserves d'une règle ci-dessus : un test le vérifie)
+#   types : mot ou abréviation → type d'ouvrage, lu dans la note ET dans la désignation du produit.
+#     Abréviations prises dans l'onglet « tarifs perso » du suivi des devis de Bruno
+#     (PF-PVC = porte-fenêtre, PE-ALU = porte d'entrée, VR-ELEC = volet roulant, VB-BOIS = volet battant).
+#   materiaux : mots qui désignent un matériau dans la référence ou la désignation d'un produit
+#   marques : mot cité dans la note → fournisseurs dont les produits restent seuls candidats
+[notes]
+titres = ["m", "m.", "mr", "monsieur", "mme", "madame", "mlle", "et", "les", "des", "chez", "famille", "sci"]
+reserves_remplacement = [
+    "La règle vise le remplacement de fenêtres existantes : à confirmer pour ce chantier.",
+    "La règle vise le remplacement de baies existantes : à confirmer pour ce chantier.",
+]
+
+# Forme que le catalogue n'a pas : le lien reste à valider.
+formes_speciales = ["cintrée", "cintré", "arrondie", "oeil-de-boeuf", "trapèze"]
+
+# Mots qui disent le remplacement (oui) ou une pose neuve (non). Sans l'un d'eux, le LLM n'est pas cru.
+[notes.remplacement]
+oui = ["remplace", "remplacement", "dépose", "rénovation"]
+non = ["neuf", "neuve", "création", "construction neuve"]
+
+[notes.types]
+"porte-fenêtre" = "porte-fenêtre"
+"pf" = "porte-fenêtre"
+"porte d'entrée" = "porte d'entrée"
+"pe" = "porte d'entrée"
+"fenêtre" = "fenêtre"
+"fenetre" = "fenêtre"
+"fen" = "fenêtre"
+"baie" = "baie"
+"volet roulant" = "volet roulant"
+"vr" = "volet roulant"
+"volet battant" = "volet battant"
+"vb" = "volet battant"
+
+[notes.materiaux]
+alu = ["alu", "aluminium"]
+pvc = ["pvc"]
+bois = ["bois", "chêne", "mélèze"]
+
+[notes.marques]
+"somfy" = ["Somfy / Bubendorff"]
+"bubendorff" = ["Bubendorff", "Somfy / Bubendorff"]
+"k-line" = ["K-Line"]
+"kline" = ["K-Line"]
+"deceuninck" = ["Deceuninck"]
+"millet" = ["Millet Portes & Fenêtres"]
+
+# Activité de l'atelier (devis et poses, chargés depuis la base SQLite dans le graphe).
+#   jours_relance_devis : un devis envoyé ou relancé depuis au moins ce nombre de jours est à relancer
+#     (même règle et même valeur par défaut que les alertes de l'application)
+#   tolerance_pose_pct : une pose dépasse quand son écart dépasse ce pourcentage (idem alertes)
+#   statuts : valeur choisie par le LLM → statuts du suivi des devis ; « en_attente » = sans réponse
+#   lignes_max : nombre de devis ou de poses détaillés dans une réponse (le compte, lui, est complet)
+[activite]
+jours_relance_devis = 10
+tolerance_pose_pct = 10
+lignes_max = 8
+
+[activite.statuts]
+brouillon = ["brouillon"]
+envoye = ["envoyé"]
+relance = ["relancé"]
+en_attente = ["envoyé", "relancé"]
+signe = ["signé"]
+perdu = ["perdu"]
+
+# Appels au LLM (Groq, offre gratuite : 10 requêtes/minute, 100/jour, 8 000 tokens/minute).
+#   requetes_par_minute, tokens_par_minute : limites sur les 60 dernières secondes ; un appel
+#     part tout de suite tant qu'elles ne sont pas atteintes, attend seulement sinon
+#   tentatives, attente_secondes : nouvelles tentatives si Groq répond quand même 429
+#   effort_raisonnement : low, medium ou high (gpt-oss) ; low économise les tokens
+[llm]
+requetes_par_minute = 10
+tokens_par_minute = 8000
+tentatives = 4
+attente_secondes = 5
+effort_raisonnement = "low"
