@@ -68,7 +68,7 @@ document.querySelector('main').insertAdjacentHTML('afterend', `
     <span class="marque">Ateliers Michel</span>
     <span>Copilote de l’artisan · Hackathon MD5 Data &amp; IA × Mandelbrot, décembre 2026</span>
     <span>Données fictives du kit pédagogique, janv. à nov. 2026</span>
-    <span class="equipe">Équipe : Harold · Jiek · Nassim · Rodrigue · Patron</span>
+    <span class="equipe">Équipe : Harold · Jiek · Nassim · Rodrigue · Omar</span>
   </footer>`);
 $('toggle').after(document.querySelector('.brand').cloneNode(true));
 document.querySelector('main').id = 'contenu';
