@@ -394,6 +394,14 @@ def test_chercher_un_produit(poser):
     assert "KL-BAIE-ALU-02" in corps["reponse"] and "KL-BAIE-GALAND-14" in corps["reponse"]
 
 
+def test_un_produit_donne_ses_dimensions_son_prix_et_son_temps_de_pose(poser):
+    """Bruno demande « le prix de la baie à galandage » : la réponse doit contenir le prix, pas seulement la référence."""
+    code, corps = poser("Quel est le prix de la baie alu ?", analyse(demande("produit", produit="baie alu")))
+    assert "215 x 210 cm" in corps["reponse"]
+    assert "prix de vente 1 470,00 € HT" in corps["reponse"]
+    assert "pose 4,5 h" in corps["reponse"]
+
+
 # --- Schéma de l'outil ----------------------------------------------------------------------
 
 def test_tous_les_champs_d_une_demande_sont_obligatoires_et_acceptent_null(poser):

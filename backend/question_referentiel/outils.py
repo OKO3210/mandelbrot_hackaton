@@ -36,13 +36,17 @@ def definition(referentiel: Referentiel) -> dict:
         "properties": {
             "sujet": {"type": "string", "enum": SUJETS,
                       "description": "tva : taux de TVA d'un produit · accord : accord ou remise d'un fournisseur · "
-                                     "produit : informations sur un produit · regle : lire une règle par son code"},
-            "produit": facultatif("string", "Pour tva et produit : mots du produit recopiés de la question "
-                                            "(type, matériau, marque) ou sa référence exacte. Le catalogue "
+                                     "produit : informations sur un produit (prix, dimensions, temps de pose, fournisseur) · "
+                                     "regle : lire une règle par son code"},
+            "produit": facultatif("string", "Pour tva et produit : toujours rempli, avec les mots du produit "
+                                            "recopiés de la question (type, matériau, marque) ou sa référence "
+                                            "exacte, même s'ils ne figurent pas tels quels dans le catalogue "
+                                            "(« bibliothèque sur mesure », « dressing »). Le catalogue "
                                             f"comprend : {categories}."),
-            "batiment": facultatif("array", "Passages exacts de la question qui décrivent le bâtiment des travaux, "
-                                            "par exemple « maison de 1978 », « construit en 1978 », « extension de "
-                                            "2026 ». Jamais une quantité, une date de pose ou de devis.",
+            "batiment": facultatif("array", "Passages exacts de la question qui décrivent le bâtiment des travaux. "
+                                            "Chaque passage garde le mot du bâtiment avec son année ou son âge : "
+                                            "« maison de 1978 », « construit en 1978 », « extension de 2026 », "
+                                            "jamais « 1978 » seul. Jamais une quantité, une date de pose ou de devis.",
                                    items={"type": "string"}),
             "usage": facultatif("string", "Mot de la question qui dit l'usage, recopié tel quel : maison, "
                                           "appartement, logement, local professionnel…"),
@@ -87,6 +91,22 @@ def source_regle(regle: Regle) -> Source:
 def description_produit(produit: Produit) -> str:
     mesure = f", {produit.type_performance} {nombre_fr(produit.performance)}" if produit.performance is not None else ""
     return f"{produit.ref} ({produit.designation} ; {produit.categorie}, {produit.fournisseur}{mesure})"
+
+
+def euros(centimes: int) -> str:
+    """147000 → « 1 470,00 € »."""
+    return f"{centimes / 100:,.2f} €".replace(",", " ").replace(".", ",")
+
+
+def fiche_produit(produit: Produit) -> str:
+    """La description, plus ce que Bruno demande d'un produit : dimensions, prix de vente, temps de pose."""
+    details = [
+        f"dimensions {produit.dimensions}" if produit.dimensions else None,
+        f"prix de vente {euros(produit.prix_vente_ht_centimes)} HT" if produit.prix_vente_ht_centimes is not None else None,
+        f"pose {nombre_fr(produit.temps_pose_heures)} h" if produit.temps_pose_heures is not None else None,
+    ]
+    details = [d for d in details if d]
+    return f"{description_produit(produit)} : {', '.join(details)}" if details else description_produit(produit)
 
 
 def trouver_produits(description: str, referentiel: Referentiel, recherche: RechercheProduit) -> list[Produit]:
@@ -232,7 +252,7 @@ def demande_produit(demande: dict, referentiel: Referentiel, recherche: Recherch
                              phrase=f"Aucun produit du référentiel ne correspond à « {description} ».")
     return ResultatOutil(
         sujet="produit", statut="repondu",
-        phrase=f"Produits correspondants : {' ; '.join(map(description_produit, produits))}.",
+        phrase=f"Produits correspondants : {' ; '.join(map(fiche_produit, produits))}.",
         sources=list(map(source_produit, produits)),
     )
 

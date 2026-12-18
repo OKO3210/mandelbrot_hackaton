@@ -47,6 +47,46 @@ def test_annee_qui_ne_designe_pas_un_batiment_ignoree(contexte, question, passag
     assert (resultat.logement_plus_de_2_ans, resultat.faits, resultat.conflits) == (None, [], [])
 
 
+@pytest.mark.parametrize("question, annee, attendu", [
+    ("Quelle TVA pour une baie alu, logement de 1978 ?", "1978", True),
+    ("Maison construite en 2025, quelle TVA ?", "2025", False),
+])
+def test_annee_seule_relue_dans_la_question(contexte, question, annee, attendu):
+    """Le LLM recopie parfois l'année sans le bâtiment : le code la relit dans la question."""
+    assert contexte(question, batiment=[annee]).logement_plus_de_2_ans is attendu
+
+
+@pytest.mark.parametrize("question", [
+    "J'ai 1978 fenêtres PVC à poser, quelle TVA ?",
+    "J'ai 1978 fenêtres PVC à poser dans une maison, quelle TVA ?",
+])
+def test_annee_seule_sans_batiment_ignoree(contexte, question):
+    resultat = contexte(question, batiment=["1978"])
+    assert (resultat.logement_plus_de_2_ans, resultat.conflits) == (None, [])
+
+
+def test_annee_seule_absente_de_la_question_ignoree(contexte):
+    assert contexte("Quelle TVA pour une baie alu ?", batiment=["1978"]).logement_plus_de_2_ans is None
+
+
+@pytest.mark.parametrize("question, passage, attendu", [
+    ("visite Gaudin\nmaison 1978 -> tva réduite normalement", "maison 1978", True),
+    ("appart 2025, fenêtre PVC", "appart 2025", False),
+])
+def test_annee_collee_au_batiment_style_note(contexte, question, passage, attendu):
+    """Les notes de Bruno écrivent « maison 1978 », sans « de »."""
+    assert contexte(question, batiment=[passage]).logement_plus_de_2_ans is attendu
+
+
+def test_appart_vaut_habitation(contexte):
+    assert contexte("Pasquier - appart 3e étage, 4 fenêtres pvc", mot_usage="appart").usage == "habitation"
+
+
+@pytest.mark.parametrize("mot", ["bureau", "commerce", "boutique", "magasin", "local commercial"])
+def test_usage_professionnel(contexte, mot):
+    assert contexte(f"Une porte pour mon {mot}, quelle TVA ?", mot_usage=mot).usage == "professionnel"
+
+
 def test_passage_absent_de_la_question_ignore(contexte):
     assert contexte("Quelle TVA pour une baie alu ?", batiment=["maison de 1978"]).logement_plus_de_2_ans is None
 

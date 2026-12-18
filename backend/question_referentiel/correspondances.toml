@@ -103,13 +103,13 @@ type = "majoration"
 [batiment]
 noms = ["maison", "appartement", "logement", "habitation", "immeuble", "bâtiment", "extension", "local",
         "locaux", "bureau", "bureaux", "pavillon", "villa", "studio", "construction", "commerce", "boutique",
-        "magasin"]
+        "magasin", "appart"]
 verbes = ["construit", "construite", "construits", "construites", "bâti", "bâtie", "achevé", "achevée", "datant"]
 
 # Mots de la question qui valent un usage (comparés sans casse ni accents).
 [usage]
-habitation = ["maison", "appartement", "logement", "habitation"]
-professionnel = ["local professionnel", "professionnel"]
+habitation = ["maison", "appartement", "appart", "logement", "habitation"]
+professionnel = ["local professionnel", "professionnel", "bureau", "bureaux", "commerce", "boutique", "magasin", "local commercial"]
 
 # Appels au LLM (Groq, offre gratuite : 10 requêtes/minute, 100/jour, 8 000 tokens/minute).
 #   requetes_par_minute, tokens_par_minute : limites sur les 60 dernières secondes ; un appel

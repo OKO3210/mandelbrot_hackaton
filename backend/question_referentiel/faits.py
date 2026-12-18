@@ -39,11 +39,12 @@ def selon_ecart(ecart: int) -> bool | None:
 
 def motifs_batiment(correspondances: dict) -> tuple[re.Pattern, re.Pattern]:
     """Une année ou un âge n'est retenu que rattaché à un bâtiment : « maison de 1978 »,
-    « appartement construit en 1978 », « construit en 1978 », « maison de 40 ans »."""
+    « appartement construit en 1978 », « construit en 1978 », « maison 1978 », « maison de 40 ans »."""
     noms = "|".join(re.escape(normaliser(n)) for n in correspondances["batiment"]["noms"])
     verbes = "|".join(re.escape(normaliser(v)) for v in correspondances["batiment"]["verbes"])
     rattachement = rf"(?:\b(?:{noms})\b(?:\s+[\w']+){{0,3}}?\s+(?:de|du|en|datant de)|\b(?:{verbes})\s+(?:en|de))"
-    annee = re.compile(rf"{rattachement}\s+(\d{{4}})\b")
+    # Style des notes de chantier : « maison 1978 », l'année collée au nom du bâtiment.
+    annee = re.compile(rf"(?:{rattachement}|\b(?:{noms})\b)\s+(\d{{4}})\b")
     age = re.compile(rf"(?:\b(?:{noms})\b(?:\s+[\w']+){{0,3}}?\s+(?:de|a)|\b(?:{verbes})\s+il y a)\s+(\d{{1,3}})\s+ans\b")
     return annee, age
 
@@ -57,7 +58,13 @@ def batiment_dans_les_passages(
     for passage in passages:
         if not isinstance(passage, str) or not present(passage, question):
             continue
-        texte = normaliser(passage)
+        texte = normaliser(passage).strip()
+        if re.fullmatch(r"\d{4}", texte):
+            # Année recopiée seule : on la relit dans la question, avec le même motif strict.
+            # « logement de 1978 » est retenu, « 1978 fenêtres » reste ignoré.
+            texte = " ".join(t.group(0) for t in motif_annee.finditer(normaliser(question)) if t.group(1) == texte)
+            if not texte:
+                continue
         for trouve in motif_annee.finditer(texte):
             annee = int(trouve.group(1))
             if 1000 < annee <= au.year:
