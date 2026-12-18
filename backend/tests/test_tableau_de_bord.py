@@ -52,6 +52,7 @@ class TestTableauDeBord(unittest.TestCase):
             """)
         data = self.client.get("/api/tableau-de-bord").json()
         self.assertFalse(data["demo"])
+        self.assertEqual(data["date_reference"], "2026-04-07")
         self.assertEqual([d["num_devis"] for d in data["devis"]], ["B", "A"])
         self.assertIsNone(data["devis"][0]["statut"])
         self.assertEqual(data["ventes"], [{"mois": "2026-04", "montant": 32.35}])
