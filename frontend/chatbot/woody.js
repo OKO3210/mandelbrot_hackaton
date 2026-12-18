@@ -24,7 +24,6 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
       accueil: "Je peux te donner le chiffre d’affaires de la période affichée ou chercher une information dans le référentiel.",
       question: "Quel est le chiffre d’affaires total de l’atelier ?",
       reconnaitre: texte => questionChiffreAffaires.test(texte) ? {} : null,
-      referentiel: true,
       async reponse() {
         const { ventes } = await lireTableau();
         const periode = document.getElementById("period");
@@ -171,7 +170,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
   let filAffiche = false;
 
   function afficherAccueil() {
-    afficherMessage("Woody", `Bonjour ! ${configuration.accueil || "Je peux te résumer les informations de cette page."}`);
+    afficherMessage("Woody", `Bonjour ! ${configuration.accueil || "Je peux te résumer cette page ou chercher une information dans le référentiel."}`);
     if (configuration.question) {
       const suggestion = document.createElement("button");
       suggestion.type = "button";
@@ -355,18 +354,14 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     const criteres = configuration.reconnaitre
       ? configuration.reconnaitre(texteNormalise)
       : configuration.question && texteNormalise === normaliserQuestion(configuration.question) ? {} : null;
-    status.textContent = criteres || (configuration.reponse && !configuration.referentiel)
+    status.textContent = criteres
       ? "Woody consulte les données de cette page…"
       : "Woody consulte le référentiel…";
     try {
-      if (criteres || (configuration.reponse && !configuration.referentiel)) {
-        if (criteres) {
-          const lignes = await configuration.reponse(criteres);
-          if (signal.aborted) return;
-          message("Woody", lignes.join("\n") || "Aucun élément à afficher.", [configuration.titre]);
-        } else {
-          message("Woody", `Sur cette page, je peux répondre à cette question : « ${configuration.question} »`);
-        }
+      if (criteres) {
+        const lignes = await configuration.reponse(criteres);
+        if (signal.aborted) return;
+        message("Woody", lignes.join("\n") || "Aucun élément à afficher.", [configuration.titre]);
         question.value = "";
         status.textContent = "";
         return;
