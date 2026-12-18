@@ -6,8 +6,8 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from backend.question_referentiel import llm
-from backend.question_referentiel.llm import (
+from backend.question_referentiel.orchestration import client_llm as llm
+from backend.question_referentiel.orchestration.client_llm import (
     LLMIndisponible, QuotaJourEpuise, attente_fenetre, avec_tentatives, reserver_creneau,
 )
 

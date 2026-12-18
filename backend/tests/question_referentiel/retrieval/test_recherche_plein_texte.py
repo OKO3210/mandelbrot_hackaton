@@ -2,9 +2,9 @@
 
 import pytest
 
-from backend.question_referentiel.chargement import charger
-from backend.question_referentiel.graphe import Graphe
-from backend.question_referentiel.recherche import RechercheMotsCles, termes
+from backend.question_referentiel.graphe.chargement import charger
+from backend.question_referentiel.graphe.acces_neo4j import Graphe
+from backend.question_referentiel.retrieval.recherche_plein_texte import RechercheMotsCles, termes
 
 
 # --- Découpage de la saisie (sans base) -----------------------------------------------------

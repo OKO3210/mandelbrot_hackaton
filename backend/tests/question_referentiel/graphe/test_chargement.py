@@ -5,8 +5,8 @@ Ces tests écrivent dans la base AuraDB configurée dans .env (les mêmes donné
 
 import pytest
 
-from backend.question_referentiel.chargement import charger
-from backend.question_referentiel.graphe import Graphe
+from backend.question_referentiel.graphe.chargement import charger
+from backend.question_referentiel.graphe.acces_neo4j import Graphe
 
 pytestmark = pytest.mark.neo4j
 
@@ -56,7 +56,7 @@ def test_relecture_des_regles_avec_categories(graphe, referentiel, correspondanc
 
 
 def test_referentiel_relu_identique_a_l_excel(graphe, referentiel, correspondances):
-    from backend.question_referentiel.excel import lire_accords, lire_produits, lire_regles
+    from backend.question_referentiel.ingestion.referentiel_excel import lire_accords, lire_produits, lire_regles
 
     charger(graphe, referentiel, correspondances)
     relu = graphe.referentiel()

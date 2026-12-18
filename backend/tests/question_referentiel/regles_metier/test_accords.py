@@ -4,9 +4,9 @@ from datetime import date
 
 import pytest
 
-from backend.question_referentiel.excel import fournisseurs, lire_accords, lire_produits
+from backend.question_referentiel.ingestion.referentiel_excel import fournisseurs, lire_accords, lire_produits
 from backend.question_referentiel.modeles import Accord
-from backend.question_referentiel.regles import accords_du_fournisseur, etat_accords
+from backend.question_referentiel.regles_metier.tva_et_accords import accords_du_fournisseur, etat_accords
 
 JOURS_ALERTE = 30
 AU = date(2026, 12, 16)

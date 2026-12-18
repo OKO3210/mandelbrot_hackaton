@@ -11,7 +11,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from .modeles import Accord, Produit, Regle
+from ..modeles import Accord, Produit, Regle
 
 ONGLET_PRODUITS = "Grille_Tarifs_Fournisseurs"
 ONGLET_REGLES = "Regles_RGE_2026"

@@ -4,8 +4,8 @@ from collections import Counter
 
 import pytest
 
-from backend.question_referentiel.excel import lire_produits, lire_regles
-from backend.question_referentiel.regles import determiner_tva
+from backend.question_referentiel.ingestion.referentiel_excel import lire_produits, lire_regles
+from backend.question_referentiel.regles_metier.tva_et_accords import determiner_tva
 
 AGENCEMENTS = ["AGENC-DRESSING-10", "AGENC-BIBLIO-12"]
 

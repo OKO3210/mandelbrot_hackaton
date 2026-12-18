@@ -11,14 +11,14 @@ from datetime import date
 from neo4j.exceptions import DriverError, Neo4jError
 
 from ..pre_devis.tva import ContexteTva
-from ..question_referentiel.agent import repondre
-from ..question_referentiel.api import (
+from ..question_referentiel.modeles import QuestionRequete, ReponseQuestion
+from ..question_referentiel.orchestration.agent import repondre
+from ..question_referentiel.orchestration.routes_api import (
     graphe_partage,
     obtenir_correspondances,
     obtenir_llm,
 )
-from ..question_referentiel.modeles import QuestionRequete, ReponseQuestion
-from ..question_referentiel.recherche import RechercheMotsCles
+from ..question_referentiel.retrieval.recherche_plein_texte import RechercheMotsCles
 
 journal = logging.getLogger(__name__)
 

@@ -8,7 +8,7 @@ import operator
 from datetime import date
 from unicodedata import normalize
 
-from .modeles import Accord, DecisionTva, EtatAccord, Produit, Regle
+from ..modeles import Accord, DecisionTva, EtatAccord, Produit, Regle
 
 COMPARER = {"<=": operator.le, ">": operator.gt}
 

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.question_referentiel import llm
+from backend.question_referentiel.orchestration import client_llm as llm
 
 pytestmark = [pytest.mark.groq, pytest.mark.neo4j]
 

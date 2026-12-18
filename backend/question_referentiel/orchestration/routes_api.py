@@ -13,11 +13,11 @@ from neo4j.exceptions import DriverError, Neo4jError
 from backend.config import CORRESPONDANCES
 
 from .agent import repondre
-from .correspondances import lire_correspondances
-from .graphe import Graphe
-from .llm import LLMIndisponible, appeler_groq
-from .modeles import QuestionRequete, ReponseQuestion
-from .recherche import RechercheMotsCles
+from ..ingestion.correspondances import lire_correspondances
+from ..graphe.acces_neo4j import Graphe
+from .client_llm import LLMIndisponible, appeler_groq
+from ..modeles import QuestionRequete, ReponseQuestion
+from ..retrieval.recherche_plein_texte import RechercheMotsCles
 
 BASE_INDISPONIBLE = (
     "Base Neo4j injoignable. AuraDB Free se met en pause après 72 h sans activité : "
