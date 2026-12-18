@@ -22,7 +22,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     "/": {
       titre: "Tableau de bord",
       accueil: "Je peux te donner le chiffre d’affaires de la période affichée ou chercher une information dans le référentiel.",
-      question: "Quel est le chiffre d’affaires total de l’atelier ?",
+      question: "Quel est le chiffre d’affaires sur la période affichée ?",
       reconnaitre: texte => questionChiffreAffaires.test(texte) ? {} : null,
       async reponse() {
         const { ventes } = await lireTableau();
@@ -40,7 +40,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     },
     "/devis/": {
       titre: "Devis",
-      accueil: "Je peux te dire quels devis sont en attente, signés ou à relancer, le plus élevé, ou ceux d’un client.",
+      accueil: "Je peux te montrer les derniers devis et leur statut. Tu peux aussi me poser une question sur les devis d’un client ou les relances.",
       question: "Quels sont les derniers devis ?",
       reconnaitre: reconnaitreDerniersDevis,
       async reponse({ limite }) {
@@ -52,7 +52,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     },
     "/planning/": {
       titre: "Planning de pose",
-      accueil: "Je peux te dire quelles poses dépassent le temps prévu, celles d’une équipe ou d’un client.",
+      accueil: "Je peux te montrer les dernières poses. Depuis la fiche d’une pose en dépassement, clique sur « Demander à Woody pourquoi » pour vérifier les heures et la note.",
       question: "Quelles sont les dernières poses du planning ?",
       async reponse() {
         const poses = await lire("/api/planning");
@@ -63,6 +63,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     },
     "/factures/": {
       titre: "Factures",
+      accueil: "Je peux te montrer les dernières factures fournisseurs validées et leur montant TTC.",
       question: "Quelles sont les dernières factures validées ?",
       async reponse() {
         const factures = await lire("/api/factures?limite=3");
@@ -73,6 +74,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     },
     "/alertes/": {
       titre: "Alertes",
+      accueil: "Je peux te résumer les alertes actives selon les seuils de l’atelier.",
       question: "Quelles alertes sont à vérifier ?",
       async reponse() {
         const alertes = await lireAlertes();
@@ -81,7 +83,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     },
     "/pre-devis/": {
       titre: "Pré-devis",
-      accueil: "Je peux t’aider à vérifier un tarif, un temps de pose ou une règle de TVA pour un ouvrage. Quelle référence veux-tu vérifier ?",
+      accueil: "Je peux t’aider à préparer ton pré-devis en vérifiant les références, les tarifs, le temps de pose et les règles de TVA. Que veux-tu vérifier ?",
     },
     "/catalogue/": {
       titre: "Catalogue",
@@ -164,6 +166,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
   let derniereQuestion = "";
   let catalogue;
   let requeteEnCours;
+  let questionPreparee;
 
   const bouton = element("open");
   const panneau = element("panel");
@@ -172,7 +175,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
   let filAffiche = false;
 
   function afficherAccueil() {
-    afficherMessage("Woody", `Bonjour ! ${configuration.accueil || "Je peux te résumer cette page ou chercher une information sur les devis, les poses, les clients et le référentiel."}`);
+    afficherMessage("Woody", `Bonjour ! ${configuration.accueil}`);
     if (configuration.question) {
       const suggestion = document.createElement("button");
       suggestion.type = "button";
@@ -200,6 +203,13 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
   }
 
   bouton.addEventListener("click", () => afficherConversation(panneau.hidden));
+  document.addEventListener("woody:preparer-question", ({ detail }) => {
+    afficherConversation(true);
+    if (submit.disabled) return;
+    questionPreparee = detail;
+    question.value = detail.texte;
+    question.dispatchEvent(new Event("input"));
+  });
   const expand = element("expand");
   expand.addEventListener("click", () => {
     const expanded = panneau.classList.toggle("expanded");
@@ -226,6 +236,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
       // La suppression s’applique au fil affiché même si le stockage est bloqué.
     }
     derniereQuestion = "";
+    questionPreparee = undefined;
     form.reset();
     reference.replaceChildren(new Option("Choisir une référence", ""));
     details.hidden = true;
@@ -339,6 +350,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     const demande = {
       texte,
       page: configuration.titre,
+      selection: texte === questionPreparee?.texte ? questionPreparee.selection : undefined,
       reference: reference.value || null,
       contexte: {
         usage_local: element("usage").value || null,
@@ -360,7 +372,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
     const criteres = configuration.reconnaitre
       ? configuration.reconnaitre(texteNormalise)
       : configuration.question && texteNormalise === normaliserQuestion(configuration.question) ? {} : null;
-    status.textContent = criteres
+    status.textContent = criteres || demande.selection
       ? "Woody consulte les données de cette page…"
       : "Woody consulte le graphe de l’atelier…";
     try {
@@ -386,6 +398,7 @@ export function installerWoody(page, { lire, lireTableau, lireAlertes, formatDat
       if (!details.hidden) await proposerReferences(resultat.references, signal);
       else reference.replaceChildren(new Option("Choisir une référence", ""));
       if (signal.aborted) return;
+      questionPreparee = undefined;
       question.value = "";
       status.textContent = "";
     } catch (erreur) {

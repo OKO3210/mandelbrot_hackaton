@@ -1,4 +1,5 @@
 import { $, read, dashboard, money, normalize, escape as esc } from './atelier.js';
+import { installerFiltres } from './devis-filtres.js';
 import { table, details, quoteTable, quoteDetails } from './devis.js';
 
 const hours = n => n == null ? '—' : Number(n).toLocaleString('fr-FR') + ' h';
@@ -27,36 +28,39 @@ const views = {
 const page = document.querySelector('[data-view]').dataset.view;
 const view = views[page];
 const params = new URLSearchParams(location.search);
-function setup(rows) {
-  const values = [...new Set(rows.map(view.category))].sort();
-  for (const value of values) $('category').add(new Option(value,value));
-  if (page === 'devis') {
-    $('dates').hidden = false;
-    const years = [...new Set(rows.map(r => r.date_devis?.slice(0,4)).filter(Boolean))].sort().reverse();
-    for (const year of years) {
-      ['Année','1er semestre','2e semestre'].forEach((label,i) => $('dates').add(new Option(label+' '+year,year+'-'+i)));
-    }
-    $('dates').value = params.get('periode') || '';
-  }
-  function update() {
-    const q = normalize($('filter').value.trim());
-    const [year,half] = $('dates').value.split('-');
-    const filtered = rows.filter(row => {
-      if ($('category').value && view.category(row) !== $('category').value) return false;
-      if (year && !row.date_devis?.startsWith(year)) return false;
-      if (Number(half) && Math.ceil(Number(row.date_devis.slice(5,7))/6) !== Number(half)) return false;
-      return !q || normalize(Object.values(row).join(' ')).includes(q);
-    });
-    $('count').textContent = filtered.length + ' résultat' + (filtered.length === 1 ? '' : 's');
-    view.render($('results'),filtered);
-  }
-  $('filter').oninput = $('category').onchange = $('dates').onchange = update;
-  update();
+
+function ouvrirDepuisLien(rows) {
   const target = params.get('id');
   const match = target && view.id && rows.find(row => row[view.id] === target);
   if (match) view.open(match);
 }
-view.load().then(setup).catch(error => {
+
+// Catalogue : une recherche et un filtre par fournisseur suffisent.
+function setup(rows) {
+  const values = [...new Set(rows.map(view.category))].sort();
+  for (const value of values) $('category').add(new Option(value,value));
+  function update() {
+    const q = normalize($('filter').value.trim());
+    const filtered = rows.filter(row =>
+      (!$('category').value || view.category(row) === $('category').value)
+      && (!q || normalize(Object.values(row).join(' ')).includes(q)));
+    $('count').textContent = filtered.length + ' résultat' + (filtered.length === 1 ? '' : 's');
+    view.render($('results'),filtered);
+  }
+  $('filter').oninput = $('category').onchange = update;
+  update();
+  ouvrirDepuisLien(rows);
+}
+
+view.load().then(rows => {
+  if (page === 'devis') {
+    installerFiltres(rows, filtered => {
+      $('count').textContent = filtered.length + ' devis';
+      view.render($('results'), filtered);
+    });
+    ouvrirDepuisLien(rows);
+  } else setup(rows);
+}).catch(error => {
   $('results').classList.add('empty');
   $('results').textContent = error.message;
 });

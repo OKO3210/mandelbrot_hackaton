@@ -11,6 +11,7 @@ const paths = {
   down: '<path d="m6 9 6 6 6-6"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
   arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  filter: '<path d="M3 5h18M6 12h12M10 19h4"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2q-2 1-2 3M12 17h.01"/>',

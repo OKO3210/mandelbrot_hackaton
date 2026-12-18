@@ -17,10 +17,30 @@
     <section class="panel table-panel" data-view="devis">
       <div class="filters">
         <input id="filter" type="search" placeholder="Client, ville, ouvrage ou numéro…" aria-label="Rechercher dans la liste">
-        <select id="category" aria-label="Tous les statuts"><option value="">Tous les statuts</option></select>
-        <select id="dates" aria-label="Période" hidden><option value="">Toutes les périodes</option></select>
+        <button id="ouvrir-filtres" type="button" class="secondary" aria-expanded="false" aria-controls="panneau-filtres">
+          <span data-icon="filter"></span>Filtres<span id="nb-filtres" class="nb-filtres" hidden></span>
+        </button>
         <small id="count" role="status"></small>
       </div>
+      <form id="panneau-filtres" class="panneau-filtres" hidden>
+        <fieldset class="filtre-statut">
+          <legend>Statut</legend>
+          <div id="f-statut" class="choix"></div>
+        </fieldset>
+        <label>Période<select name="periode"><option value="">Toutes les périodes</option></select></label>
+        <label>Du<input name="du" type="date"></label>
+        <label>Au<input name="au" type="date"></label>
+        <label>Client<select name="client"><option value="">Tous les clients</option></select></label>
+        <label>Ville<select name="ville"><option value="">Toutes les villes</option></select></label>
+        <label>Ouvrage<select name="ouvrage"><option value="">Tous les ouvrages</option></select></label>
+        <label>Montant minimum (€)<input name="min" type="number" min="0" step="100" inputmode="numeric"></label>
+        <label>Montant maximum (€)<input name="max" type="number" min="0" step="100" inputmode="numeric"></label>
+        <div class="actions">
+          <button id="effacer-filtres" type="button" class="secondary">Effacer les filtres</button>
+          <button id="fermer-filtres" type="button">Voir les devis</button>
+        </div>
+      </form>
+      <div id="filtres-actifs" class="filtres-actifs" hidden></div>
       <div class="scroll" id="results">Chargement…</div>
     </section>
   </main>
