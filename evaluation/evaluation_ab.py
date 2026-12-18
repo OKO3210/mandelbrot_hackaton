@@ -25,11 +25,11 @@ from fastapi.testclient import TestClient
 
 from backend.config import CLEAN, RACINE
 from backend.main import app
-from backend.question_referentiel import api, llm
-from backend.question_referentiel.regles import normaliser
-from backend.question_referentiel.excel import ONGLET_ACCORDS, ONGLET_PRODUITS, ONGLET_REGLES
+from backend.question_referentiel.orchestration import client_llm as llm, routes_api as api
+from backend.question_referentiel.regles_metier.tva_et_accords import normaliser
+from backend.question_referentiel.ingestion.referentiel_excel import ONGLET_ACCORDS, ONGLET_PRODUITS, ONGLET_REGLES
 from backend.question_referentiel.modeles import Referentiel
-from backend.question_referentiel.regles import nombre_fr
+from backend.question_referentiel.regles_metier.tva_et_accords import nombre_fr
 
 QUESTIONS = RACINE / "evaluation" / "questions.csv"
 SORTIE = CLEAN / "evaluation_ab.jsonl"

@@ -1,5 +1,20 @@
 # Question au référentiel
 
+**Trajet d'une question :** ingestion → graphe → ner → retrieval → regles_metier → orchestration
+
+```
+question_referentiel/
+  modeles.py        types partagés (Pydantic) : produits, règles, accords, chantiers, requête, réponse
+  ingestion/        lire et contrôler les sources : Excel du référentiel, correspondances.toml
+  graphe/           le graphe de connaissances Neo4j : accès, requêtes Cypher, chargement
+  ner/              texte libre → entités → graphe : notes de chantier, puis liaison aux produits
+  retrieval/        retrouver les bons nœuds : recherche plein texte des produits
+  regles_metier/    décisions déterministes : TVA, accords, faits tirés de la question
+  orchestration/    LLM, outil, agent et routes de l'API : de la question à la réponse écrite
+```
+
+Les tests suivent la même arborescence dans `backend/tests/question_referentiel/`.
+
 Bruno pose une question en français sur la TVA, un produit, une règle ou un accord fournisseur.
 L'API répond et cite sa source. Une question peut nommer un client (« la baie alu des Gaudin ») :
 l'âge, l'usage et le remplacement viennent alors de sa note de chantier.
@@ -24,19 +39,22 @@ question ◄── réponse écrite par le code : une phrase par sujet, statut, 
 
 | Fichier | Rôle |
 |---|---|
-| `correspondances.toml` | Seuils, catégories, réserves, délai d'alerte, mots qui désignent un bâtiment : ce que l'Excel écrit en texte, transcrit en valeurs. À relire. |
-| `excel.py` | Lit les 3 onglets et vérifie que chaque seuil de la config est bien celui de l'Excel. |
-| `chargement.py` | Charge l'Excel dans Neo4j (MERGE, relançable) et crée l'index plein texte. |
-| `graphe.py` | Connexion et requêtes Cypher écrites d'avance, toujours paramétrées. |
-| `regles.py` | TVA et accords : fonctions pures, sans base, sans LLM, sans date implicite. |
-| `faits.py` | Âge du bâtiment, usage et date demandée, à partir des passages recopiés de la question. |
-| `recherche.py` | Des mots de Bruno aux références produit (index plein texte). |
-| `outils.py` | L'outil unique du LLM, l'exécution de chaque demande et la phrase écrite pour chaque type de réponse. |
-| `notes.py` | Notes de chantier : entités nommées (règles puis LLM), rattachement aux produits, extraction et chargement. |
-| `notes_chantier.json` | Résultat de l'extraction des 4 notes, relu et validé avant chargement. Versionné. |
-| `llm.py` | Appels à Groq : compteur sur 60 s, nouvelles tentatives, quota du jour, comptage des requêtes. |
-| `agent.py` | Un appel au LLM, puis assemblage de la réponse. |
-| `api.py` | `POST /api/referentiel/question` et `GET /health`. |
+| `modeles.py` | Types partagés (Pydantic) ; propriétés Neo4j en camelCase. |
+| `ingestion/referentiel_excel.py` | Lit les 3 onglets et vérifie que chaque seuil de la config est bien celui de l'Excel. |
+| `ingestion/correspondances.toml` | Seuils, catégories, réserves, délai d'alerte, mots qui désignent un bâtiment, vocabulaire des notes : ce que l'Excel écrit en texte, transcrit en valeurs. À relire. |
+| `ingestion/correspondances.py` | Lecture de ce fichier. |
+| `graphe/acces_neo4j.py` | Connexion à AuraDB et requêtes Cypher écrites d'avance, toujours paramétrées : chargement, lecture du référentiel et des chantiers, recherche plein texte. |
+| `graphe/chargement.py` | Charge l'Excel dans Neo4j (MERGE, relançable) et crée l'index plein texte. |
+| `ner/extraction_entites.py` | Notes de chantier → entités (règles d'abord, LLM ensuite), extraction hors ligne et chargement. |
+| `ner/liaison_entites.py` | Entity linking : ouvrage relevé → produits (attributs comparés), client cité → chantier. |
+| `ner/notes_chantier.json` | Résultat de l'extraction des 4 notes, relu et validé avant chargement. Versionné. |
+| `retrieval/recherche_plein_texte.py` | Des mots de Bruno aux références produit (index plein texte). |
+| `regles_metier/tva_et_accords.py` | TVA et accords : fonctions pures, sans base, sans LLM, sans date implicite. Contient aussi des outils de texte partagés (`normaliser`, `nombre_fr`, `pourcent`). |
+| `regles_metier/faits_question.py` | Âge du bâtiment, usage et date demandée, à partir des passages recopiés de la question ; complément par la note de chantier. |
+| `orchestration/client_llm.py` | Appels à Groq : compteur sur 60 s, nouvelles tentatives, quota du jour, comptage des requêtes. |
+| `orchestration/outils.py` | L'outil unique du LLM, l'exécution de chaque demande et la phrase écrite pour chaque type de réponse. |
+| `orchestration/agent.py` | Un appel au LLM, puis assemblage de la réponse. |
+| `orchestration/routes_api.py` | `POST /api/referentiel/question` et `GET /health`. |
 
 ### Ce que le code garantit, quoi que dise le LLM
 
@@ -184,7 +202,7 @@ Ajouts au graphe : 16 nœuds (4 Chantier, 4 Client, 8 OuvrageReleve) et 20 relat
 - Si la note établit le remplacement pour l'ouvrage, la réserve de remplacement disparaît et la
   réponse cite le passage. Sinon la réserve reste, et la réponse dit pour quel ouvrage la note ne le
   précise pas.
-- La note est ajoutée aux sources. Les règles métier (`regles.py`) ne changent pas.
+- La note est ajoutée aux sources. Les règles métier (`regles_metier/tva_et_accords.py`) ne changent pas.
 
 Essai réel du 18/12/2026 (2 requêtes) :
 - « Quelle TVA pour la baie alu des Gaudin ? » → 5,5 %, RGE-BAIE-02, « maison de 1978 (note_01.txt) »,
@@ -238,10 +256,10 @@ RETURN chemin, lien
 Depuis la racine du projet, avec le venv :
 
 ```bash
-python -m backend.question_referentiel.chargement     # charge l'Excel dans Neo4j (relançable)
-python -m backend.question_referentiel.notes extraire # notes → notes_chantier.json (1 requête Groq par note)
-python -m backend.question_referentiel.notes extraire note_02.txt   # seulement cette note, les autres gardées
-python -m backend.question_referentiel.notes charger  # notes_chantier.json validé → Neo4j (relançable)
+python -m backend.question_referentiel.graphe.chargement  # charge l'Excel dans Neo4j (relançable)
+python -m backend.question_referentiel.ner.extraction_entites extraire  # notes → notes_chantier.json (1 requête Groq par note)
+python -m backend.question_referentiel.ner.extraction_entites extraire note_02.txt  # seulement cette note, les autres gardées
+python -m backend.question_referentiel.ner.extraction_entites charger   # notes_chantier.json validé → Neo4j (relançable)
 python -m uvicorn backend.main:app --reload           # API sur http://127.0.0.1:8000 (/docs)
 ```
 
@@ -356,7 +374,7 @@ Les valeurs vont dans `.env`, exclu de Git. `.env.example` donne les noms, sans 
   - les notes 01 et 03 n'ont pas de réponse brute du LLM conservée (voir « Provenance du JSON »).
 - **Base partagée :** l'instance AuraDB contient aussi des nœuds `Attestation`, `Condition`, une
   relation `EXIGE` et des liens `S_APPLIQUE_A` des majorations vers les catégories, créés hors de ce
-  module (probablement la branche `feat/25-woody-graphe`). Les 3 tests de `test_chargement.py` qui
+  module (probablement la branche `feat/25-woody-graphe`). Les 3 tests de `graphe/test_chargement.py` qui
   comparent les effectifs et les règles à l'Excel échouent tant que ces liens existent. La TVA n'est
   pas touchée : une majoration n'est jamais choisie pour une catégorie.
 - **Pré-devis :** le module pré-devis calcule la TVA avec sa propre logique. Les deux modules

@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from backend.config import CLEAN
 from backend.main import app
-from backend.question_referentiel import api, llm
+from backend.question_referentiel.orchestration import client_llm as llm, routes_api as api
 
 BUDGET = int(os.environ.get("ESSAI_BUDGET", 40))   # requêtes Groq au plus pour ce lancement
 SORTIE = CLEAN / "essai_reel_groq.jsonl"

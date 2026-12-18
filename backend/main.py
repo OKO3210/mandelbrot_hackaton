@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import FRONTEND
 from backend.factures.api import router as factures_router
 from backend.pre_devis.api import router as pre_devis_router
-from backend.question_referentiel.api import router as question_referentiel_router
+from backend.question_referentiel.orchestration.routes_api import router as question_referentiel_router
 
 app = FastAPI(title="Ateliers Michel — Copilote")
 

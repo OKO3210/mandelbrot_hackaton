@@ -1,7 +1,7 @@
 import pytest
 
 from backend.config import CORRESPONDANCES, REFERENTIEL
-from backend.question_referentiel.correspondances import lire_correspondances
+from backend.question_referentiel.ingestion.correspondances import lire_correspondances
 
 
 @pytest.fixture(scope="session")
