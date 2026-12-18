@@ -9,7 +9,7 @@ from datetime import date
 
 import pytest
 
-from backend.question_referentiel.faits import date_demandee, resoudre_contexte
+from backend.question_referentiel.regles_metier.faits_question import date_demandee, resoudre_contexte
 
 AU = date(2026, 12, 17)
 

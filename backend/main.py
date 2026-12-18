@@ -15,7 +15,7 @@ from backend.chatbot.api import router as woody_router
 from backend.config import FRONTEND
 from backend.factures.api import router as factures_router
 from backend.pre_devis.api import router as pre_devis_router
-from backend.question_referentiel.api import router as question_referentiel_router
+from backend.question_referentiel.orchestration.routes_api import router as question_referentiel_router
 from backend.tableau_de_bord.api import router as tableau_router
 
 app = FastAPI(title="Ateliers Michel — Copilote")

@@ -2,8 +2,8 @@
 
 import pytest
 
-from backend.question_referentiel.excel import lire_produits, lire_regles
-from backend.question_referentiel.regles import tva_pour_candidats
+from backend.question_referentiel.ingestion.referentiel_excel import lire_produits, lire_regles
+from backend.question_referentiel.regles_metier.tva_et_accords import tva_pour_candidats
 
 
 @pytest.fixture(scope="module")

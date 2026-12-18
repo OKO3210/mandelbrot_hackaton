@@ -10,7 +10,7 @@ from neo4j import GraphDatabase, TrustCustomCAs
 
 import backend.config  # noqa: F401  (charge .env avant de lire les variables NEO4J_*)
 
-from .modeles import Accord, Produit, Referentiel, Regle
+from ..modeles import Accord, Chantier, OuvrageReleve, Produit, Referentiel, Regle
 
 CONTRAINTES = [
     "CREATE CONSTRAINT produit_ref IF NOT EXISTS FOR (n:Produit) REQUIRE n.ref IS UNIQUE",
@@ -18,6 +18,8 @@ CONTRAINTES = [
     "CREATE CONSTRAINT regle_code IF NOT EXISTS FOR (n:Regle) REQUIRE n.code IS UNIQUE",
     "CREATE CONSTRAINT fournisseur_nom IF NOT EXISTS FOR (n:Fournisseur) REQUIRE n.nom IS UNIQUE",
     "CREATE CONSTRAINT accord_id IF NOT EXISTS FOR (n:Accord) REQUIRE n.id IS UNIQUE",
+    "CREATE CONSTRAINT client_nom IF NOT EXISTS FOR (n:Client) REQUIRE n.nom IS UNIQUE",
+    "CREATE CONSTRAINT chantier_note IF NOT EXISTS FOR (n:Chantier) REQUIRE n.note IS UNIQUE",
 ]
 
 # Un seul index plein texte sur les produits, leurs catégories et leurs fournisseurs :
@@ -66,6 +68,46 @@ MERGE (a:Accord {id: ligne.proprietes.id})
 SET a = ligne.proprietes
 MERGE (f:Fournisseur {nom: ligne.fournisseur})
 MERGE (f)-[:A_NEGOCIE]->(a)
+"""
+
+# Notes de chantier. ON CREATE SET : un nœud déjà chargé ne change pas à la relance.
+# Un ouvrage est identifié par son passage dans la note de son chantier.
+CHARGER_CHANTIERS = """
+UNWIND $lignes AS ligne
+MERGE (ch:Chantier {note: ligne.proprietes.note})
+  ON CREATE SET ch = ligne.proprietes
+FOREACH (nom IN CASE WHEN ligne.client IS NULL THEN [] ELSE [ligne.client] END |
+  MERGE (c:Client {nom: nom})
+  MERGE (ch)-[:POUR_CLIENT]->(c))
+WITH ch, ligne
+UNWIND ligne.ouvrages AS ouvrage
+MERGE (ch)-[:CONTIENT]->(o:OuvrageReleve {passage: ouvrage.proprietes.passage})
+  ON CREATE SET o = ouvrage.proprietes
+WITH o, ouvrage
+UNWIND ouvrage.produits AS ref
+MATCH (p:Produit {ref: ref})
+MERGE (o)-[l:CORRESPOND_A]->(p)
+  ON CREATE SET l.confiance = ouvrage.confiance
+"""
+
+LIRE_CHANTIERS = """
+MATCH (ch:Chantier)
+OPTIONAL MATCH (ch)-[:POUR_CLIENT]->(c:Client)
+OPTIONAL MATCH (ch)-[:CONTIENT]->(o:OuvrageReleve)
+OPTIONAL MATCH (o)-[l:CORRESPOND_A]->(p:Produit)
+WITH ch, c, o, p.ref AS ref, l.confiance AS confiance ORDER BY ref
+WITH ch, c, o, collect(ref) AS produits, head(collect(confiance)) AS confiance
+WITH ch, c, collect(CASE WHEN o IS NULL THEN null ELSE o {.*, produits: produits, confiance: confiance} END) AS ouvrages
+RETURN ch {.*} AS proprietes, c.nom AS client, ouvrages
+ORDER BY proprietes.note
+"""
+
+COMPTER_NOTES = """
+MATCH (n) WHERE n:Chantier OR n:Client OR n:OuvrageReleve
+RETURN labels(n)[0] AS cle, count(*) AS total
+UNION ALL
+MATCH ()-[r:POUR_CLIENT|CONTIENT|CORRESPOND_A]->()
+RETURN type(r) AS cle, count(*) AS total
 """
 
 COMPTER = """
@@ -165,6 +207,26 @@ class Graphe:
         with self.driver.session(database=self.base) as session:
             session.execute_write(ecrire)
 
+    def charger_chantiers(self, chantiers: list[Chantier]) -> None:
+        """Toutes les notes dans une transaction. Un ouvrage sans produit n'a pas de lien CORRESPOND_A."""
+        lignes = [{
+            "proprietes": c.proprietes(), "client": c.client,
+            "ouvrages": [{"proprietes": o.proprietes(), "produits": o.produits, "confiance": o.confiance}
+                         for o in c.ouvrages],
+        } for c in chantiers]
+        with self.driver.session(database=self.base) as session:
+            session.execute_write(lambda tx: tx.run(CHARGER_CHANTIERS, lignes=lignes).consume())
+
+    def compter_notes(self) -> dict[str, int]:
+        return {ligne["cle"]: ligne["total"] for ligne in self.lire(COMPTER_NOTES)}
+
+    def chantiers(self) -> list[Chantier]:
+        return [
+            Chantier.model_validate({**ligne["proprietes"], "client": ligne["client"],
+                                     "ouvrages": [OuvrageReleve.model_validate(o) for o in ligne["ouvrages"]]})
+            for ligne in self.lire(LIRE_CHANTIERS)
+        ]
+
     def compter(self) -> dict[str, int]:
         return {ligne["cle"]: ligne["total"] for ligne in self.lire(COMPTER)}
 
@@ -190,8 +252,9 @@ class Graphe:
         return accords
 
     def referentiel(self) -> Referentiel:
-        """Le référentiel entier (14 produits) : assez petit pour être relu à chaque question."""
-        return Referentiel(produits=self.produits(), regles=self.regles(), accords=self.accords())
+        """Le référentiel entier (14 produits, 4 chantiers) : assez petit pour être relu à chaque question."""
+        return Referentiel(produits=self.produits(), regles=self.regles(), accords=self.accords(),
+                           chantiers=self.chantiers())
 
     def verifier(self) -> None:
         """Interroge réellement la base : lève une erreur si AuraDB est en pause ou injoignable."""

@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 from openpyxl import Workbook
 
-from backend.question_referentiel.excel import fournisseurs, lire_accords, lire_produits, lire_regles
+from backend.question_referentiel.ingestion.referentiel_excel import fournisseurs, lire_accords, lire_produits, lire_regles
 
 
 def par_cle(elements, cle):

@@ -14,9 +14,9 @@ from fastapi.testclient import TestClient
 from neo4j.exceptions import ServiceUnavailable
 
 from backend.main import app
-from backend.question_referentiel import api
-from backend.question_referentiel.excel import lire_accords, lire_produits, lire_regles
-from backend.question_referentiel.llm import LLMIndisponible, QuotaJourEpuise
+from backend.question_referentiel.orchestration import routes_api as api
+from backend.question_referentiel.ingestion.referentiel_excel import lire_accords, lire_produits, lire_regles
+from backend.question_referentiel.orchestration.client_llm import LLMIndisponible, QuotaJourEpuise
 from backend.question_referentiel.modeles import Referentiel
 
 AU = date(2026, 12, 16)

@@ -1,16 +1,16 @@
 """Charge le référentiel Excel dans Neo4j. Relançable sans doublon (MERGE sur l'identifiant).
 
 Lancement, depuis la racine du projet :
-    python -m backend.question_referentiel.chargement
+    python -m backend.question_referentiel.graphe.chargement
 """
 
 from pathlib import Path
 
 from backend.config import CORRESPONDANCES, REFERENTIEL
 
-from .correspondances import lire_correspondances
-from .excel import lire_accords, lire_produits, lire_regles
-from .graphe import Graphe
+from ..ingestion.correspondances import lire_correspondances
+from ..ingestion.referentiel_excel import lire_accords, lire_produits, lire_regles
+from .acces_neo4j import Graphe
 
 
 def charger(graphe: Graphe, chemin: Path, correspondances: dict) -> None:

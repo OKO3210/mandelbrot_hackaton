@@ -10,9 +10,9 @@ Sans demande exploitable, la réponse est « non trouvé » : pas de culture gé
 from collections.abc import Callable
 from datetime import date
 
-from .modeles import QuestionRequete, ReponseQuestion, Referentiel, ResultatOutil
+from ..modeles import QuestionRequete, ReponseQuestion, Referentiel, ResultatOutil
 from .outils import NOM_OUTIL, definition, executer
-from .recherche import RechercheProduit
+from ..retrieval.recherche_plein_texte import RechercheProduit
 
 PRIORITE = ["precision_requise", "donnee_manquante", "repondu", "non_trouve"]
 NON_TROUVE = ("Je ne trouve pas cette information dans le référentiel des Ateliers Michel "
@@ -25,6 +25,7 @@ interroger_referentiel avec la liste des demandes contenues dans la question.
 la remise d'un fournisseur).
 - Recopie les passages exacts de la question, sans les modifier ni rien en conclure.
 - Pour la TVA ou un produit, recopie toujours le produit dont parle la question.
+- Si la question nomme un client (« les Gaudin », « Mme Pasquier »), recopie son nom tel quel dans client.
 - Pour le bâtiment, chaque passage recopié contient le mot qui désigne le bâtiment ET son année ou son âge. \
 « logement de 1978 » donne ["logement de 1978"], jamais ["1978"]. « maison construite en 1990 » donne \
 ["maison construite en 1990"]. Une quantité de produits (« 1978 fenêtres »), une date de pose ou une date \
@@ -42,7 +43,7 @@ def assembler(resultats: list[ResultatOutil]) -> ReponseQuestion:
         return ReponseQuestion(reponse=NON_TROUVE, statut="non_trouve", sources=[], reserves=[])
     statut = min((r.statut for r in resultats), key=PRIORITE.index)
     retenus = [r for r in resultats if r.statut != "non_trouve"]
-    sources = {(s.reference, s.onglet): s for r in retenus for s in r.sources}
+    sources = {(s.reference, s.onglet): s for r in resultats for s in r.sources}
     return ReponseQuestion(
         reponse=" ".join(r.phrase for r in resultats),
         statut=statut,
