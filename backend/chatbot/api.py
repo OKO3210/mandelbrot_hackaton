@@ -122,7 +122,7 @@ def expliquer_pose(selection: SelectionPose) -> Reponse:
     ecart = reel - prevu
     texte = f"{titre}. {nombre_fr(prevu)} h prévues et {nombre_fr(reel)} h réelles."
     if ecart > 0:
-        pourcentage = f" (+{nombre_fr(100 * ecart / prevu)} %)" if prevu > 0 else ""
+        pourcentage = f" (+{nombre_fr(round(100 * ecart / prevu, 1))} %)" if prevu > 0 else ""
         texte += f" La pose a dépassé le temps prévu de {nombre_fr(ecart)} h{pourcentage}."
     elif ecart < 0:
         texte += f" La pose a pris {nombre_fr(-ecart)} h de moins que prévu."
