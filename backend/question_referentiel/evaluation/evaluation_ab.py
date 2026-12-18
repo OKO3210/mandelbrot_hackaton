@@ -1,4 +1,4 @@
-"""Évaluation A/B, une seule passe, sur evaluation/questions.csv (écrit et modifié par l'équipe seulement).
+"""Évaluation A/B, une seule passe, sur backend/question_referentiel/evaluation/questions.csv (écrit et modifié par l'équipe seulement).
 
 A : le référentiel entier dans le prompt, sans outil.
 B : le module « Question au référentiel » (graphe, outils, garde-fous).
@@ -6,7 +6,7 @@ Même modèle Groq, même date du jour, même consigne de citer la source et de 
 manque. A reçoit une consigne soignée : les mêmes règles métier que celles codées dans B, en texte.
 
 Lancement, depuis la racine du projet :
-    python -m evaluation.evaluation_ab
+    python -m backend.question_referentiel.evaluation.evaluation_ab
 
 Chaque réponse brute est enregistrée dans data/clean/evaluation_ab.jsonl (ignoré par Git). Une
 question déjà posée à une version n'est jamais reposée : sa réponse enregistrée est reprise.
@@ -20,10 +20,11 @@ import re
 import sys
 import time
 from datetime import date
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from backend.config import CLEAN, RACINE
+from backend.config import CLEAN
 from backend.main import app
 from backend.question_referentiel import api, llm
 from backend.question_referentiel.regles import normaliser
@@ -31,7 +32,7 @@ from backend.question_referentiel.excel import ONGLET_ACCORDS, ONGLET_PRODUITS, 
 from backend.question_referentiel.modeles import Referentiel
 from backend.question_referentiel.regles import nombre_fr
 
-QUESTIONS = RACINE / "evaluation" / "questions.csv"
+QUESTIONS = Path(__file__).parent / "questions.csv"
 SORTIE = CLEAN / "evaluation_ab.jsonl"
 BUDGET = int(os.environ.get("ESSAI_BUDGET", 40))      # requêtes Groq au plus pour ce lancement
 POURCENT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
