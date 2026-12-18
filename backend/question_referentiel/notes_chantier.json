@@ -1,0 +1,382 @@
+{
+  "extrait_le": "2026-12-18",
+  "modele": "openai/gpt-oss-120b",
+  "notes": [
+    {
+      "chantier": {
+        "note": "note_01.txt",
+        "client": "Gaudin",
+        "annee": 1978,
+        "logement": "maison",
+        "usage": "habitation",
+        "ouvrages": [
+          {
+            "passage": "salon : baie 240 alu RAL 7016 (anthracite) remplace ancienne bois, dépose ok",
+            "ouvrage": "baie",
+            "quantite": null,
+            "materiau": "alu",
+            "cotes": "240",
+            "remplacement": true,
+            "remplacement_passage": "remplace ancienne bois",
+            "incertitudes": [],
+            "produits": [
+              "KL-BAIE-ALU-02",
+              "KL-BAIE-GALAND-14"
+            ],
+            "confiance": "a_valider",
+            "motif": null
+          },
+          {
+            "passage": "cuisine fenetre 2v pvc blanc 115x125 env.",
+            "ouvrage": "fenêtre",
+            "quantite": null,
+            "materiau": "pvc",
+            "cotes": "115x125 env.",
+            "remplacement": null,
+            "remplacement_passage": null,
+            "incertitudes": [
+              "cotes approximatives : « 115x125 env. »"
+            ],
+            "produits": [
+              "PVC-FEN-CONF-04"
+            ],
+            "confiance": "a_valider",
+            "motif": null
+          },
+          {
+            "passage": "3 VR élec, motorisation somfy demandée",
+            "ouvrage": "volet roulant",
+            "quantite": 3,
+            "materiau": null,
+            "cotes": null,
+            "remplacement": null,
+            "remplacement_passage": null,
+            "incertitudes": [],
+            "produits": [
+              "VR-ELEC-SOMFY-09"
+            ],
+            "confiance": "unique",
+            "motif": null
+          }
+        ],
+        "incertitudes": []
+      },
+      "entites": [
+        {
+          "type": "CLIENT",
+          "passage": "Gaudin",
+          "valeur": "Gaudin"
+        },
+        {
+          "type": "ANNEE_LOGEMENT",
+          "passage": "maison 1978",
+          "valeur": 1978
+        },
+        {
+          "type": "USAGE",
+          "passage": "maison 1978 -> tva réduite normalement",
+          "valeur": "habitation"
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "salon : baie 240 alu RAL 7016 (anthracite) remplace ancienne bois, dépose ok",
+          "valeur": "baie"
+        },
+        {
+          "type": "MATERIAU",
+          "passage": "alu",
+          "valeur": "alu"
+        },
+        {
+          "type": "REMPLACEMENT",
+          "passage": "remplace ancienne bois",
+          "valeur": true
+        },
+        {
+          "type": "COTES",
+          "passage": "240",
+          "valeur": "240"
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "cuisine fenetre 2v pvc blanc 115x125 env.",
+          "valeur": "fenêtre"
+        },
+        {
+          "type": "MATERIAU",
+          "passage": "pvc",
+          "valeur": "pvc"
+        },
+        {
+          "type": "COTES",
+          "passage": "115x125 env.",
+          "valeur": "115x125"
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "3 VR élec, motorisation somfy demandée",
+          "valeur": "volet roulant"
+        },
+        {
+          "type": "QUANTITE",
+          "passage": "3",
+          "valeur": 3
+        }
+      ],
+      "rejets": []
+    },
+    {
+      "chantier": {
+        "note": "note_02.txt",
+        "client": "Pasquier",
+        "annee": null,
+        "logement": null,
+        "usage": "habitation",
+        "ouvrages": [
+          {
+            "passage": "4 fenêtres pvc 2v, dont 1 cintrée",
+            "ouvrage": "fenêtre",
+            "quantite": 4,
+            "materiau": "pvc",
+            "cotes": null,
+            "remplacement": null,
+            "remplacement_passage": null,
+            "incertitudes": [
+              "forme spéciale : « cintrée »",
+              "?? demander kpro"
+            ],
+            "produits": [
+              "PVC-FEN-CONF-04"
+            ],
+            "confiance": "a_valider",
+            "motif": null
+          }
+        ],
+        "incertitudes": []
+      },
+      "entites": [
+        {
+          "type": "CLIENT",
+          "passage": "Pasquier",
+          "valeur": "Pasquier"
+        },
+        {
+          "type": "USAGE",
+          "passage": "appart 3e étage SANS ascenseur !!",
+          "valeur": "habitation"
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "4 fenêtres pvc 2v, dont 1 cintrée",
+          "valeur": "fenêtre"
+        },
+        {
+          "type": "MATERIAU",
+          "passage": "pvc",
+          "valeur": "pvc"
+        },
+        {
+          "type": "QUANTITE",
+          "passage": "4",
+          "valeur": 4
+        }
+      ],
+      "rejets": [],
+      "analyse_llm": {
+        "client": "Pasquier",
+        "ouvrages": [
+          {
+            "materiau": "pvc",
+            "ouvrage": "fenêtre",
+            "passage": "4 fenêtres pvc 2v, dont 1 cintrée",
+            "passage_materiau": "pvc",
+            "passage_remplacement": null,
+            "remplacement": null
+          }
+        ],
+        "usages": [
+          {
+            "passage": "appart 3e étage SANS ascenseur !!",
+            "valeur": "habitation"
+          }
+        ]
+      }
+    },
+    {
+      "chantier": {
+        "note": "note_03.txt",
+        "client": "SCI Tilleuls",
+        "annee": null,
+        "logement": null,
+        "usage": null,
+        "ouvrages": [
+          {
+            "passage": "12 fen alu 1v",
+            "ouvrage": "fenêtre",
+            "quantite": 12,
+            "materiau": "alu",
+            "cotes": null,
+            "remplacement": null,
+            "remplacement_passage": null,
+            "incertitudes": [],
+            "produits": [],
+            "confiance": null,
+            "motif": "aucun produit du catalogue ne correspond"
+          },
+          {
+            "passage": "6 PE",
+            "ouvrage": "porte d'entrée",
+            "quantite": 6,
+            "materiau": null,
+            "cotes": null,
+            "remplacement": null,
+            "remplacement_passage": null,
+            "incertitudes": [],
+            "produits": [
+              "BOIS-PORTE-MASSIF-07",
+              "KL-PORTE-ALU-03"
+            ],
+            "confiance": "a_valider",
+            "motif": null
+          }
+        ],
+        "incertitudes": [
+          "usages différents : « 6 logements » (habitation), « local commercial au RDC » (professionnel)"
+        ]
+      },
+      "entites": [
+        {
+          "type": "CLIENT",
+          "passage": "SCI Tilleuls",
+          "valeur": "SCI Tilleuls"
+        },
+        {
+          "type": "USAGE",
+          "passage": "6 logements",
+          "valeur": "habitation"
+        },
+        {
+          "type": "USAGE",
+          "passage": "local commercial au RDC",
+          "valeur": "professionnel"
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "12 fen alu 1v",
+          "valeur": "fenêtre"
+        },
+        {
+          "type": "MATERIAU",
+          "passage": "alu",
+          "valeur": "alu"
+        },
+        {
+          "type": "QUANTITE",
+          "passage": "12",
+          "valeur": 12
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "6 PE",
+          "valeur": "porte d'entrée"
+        },
+        {
+          "type": "QUANTITE",
+          "passage": "6",
+          "valeur": 6
+        }
+      ],
+      "rejets": []
+    },
+    {
+      "chantier": {
+        "note": "note_04.txt",
+        "client": "Rouxel",
+        "annee": null,
+        "logement": null,
+        "usage": null,
+        "ouvrages": [
+          {
+            "passage": "la porte d'entrée en alu gris comme chez le voisin",
+            "ouvrage": "porte d'entrée",
+            "quantite": null,
+            "materiau": "alu",
+            "cotes": null,
+            "remplacement": null,
+            "remplacement_passage": null,
+            "incertitudes": [],
+            "produits": [
+              "KL-PORTE-ALU-03"
+            ],
+            "confiance": "unique",
+            "motif": null
+          },
+          {
+            "passage": "les volets battants en bois",
+            "ouvrage": "volet battant",
+            "quantite": null,
+            "materiau": "bois",
+            "cotes": null,
+            "remplacement": null,
+            "remplacement_passage": null,
+            "incertitudes": [],
+            "produits": [],
+            "confiance": null,
+            "motif": "aucun produit du catalogue ne correspond"
+          }
+        ],
+        "incertitudes": []
+      },
+      "entites": [
+        {
+          "type": "CLIENT",
+          "passage": "Rouxel",
+          "valeur": "Rouxel"
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "la porte d'entrée en alu gris comme chez le voisin",
+          "valeur": "porte d'entrée"
+        },
+        {
+          "type": "MATERIAU",
+          "passage": "alu",
+          "valeur": "alu"
+        },
+        {
+          "type": "OUVRAGE",
+          "passage": "les volets battants en bois",
+          "valeur": "volet battant"
+        },
+        {
+          "type": "MATERIAU",
+          "passage": "bois",
+          "valeur": "bois"
+        }
+      ],
+      "rejets": [],
+      "analyse_llm": {
+        "client": null,
+        "ouvrages": [
+          {
+            "materiau": "alu",
+            "ouvrage": "porte d'entrée",
+            "passage": "la porte d'entrée en alu gris comme chez le voisin",
+            "passage_materiau": "alu",
+            "passage_remplacement": null,
+            "remplacement": null
+          },
+          {
+            "materiau": "bois",
+            "ouvrage": "volet battant",
+            "passage": "les volets battants en bois",
+            "passage_materiau": "bois",
+            "passage_remplacement": null,
+            "remplacement": null
+          }
+        ],
+        "usages": []
+      }
+    }
+  ]
+}

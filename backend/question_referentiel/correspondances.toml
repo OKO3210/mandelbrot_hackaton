@@ -111,6 +111,58 @@ verbes = ["construit", "construite", "construits", "construites", "bâti", "bât
 habitation = ["maison", "appartement", "logement", "habitation"]
 professionnel = ["local professionnel", "professionnel"]
 
+# Notes de chantier (entités extraites une fois, hors ligne : notes_chantier.json).
+#   titres : titres et formes juridiques ignorés pour reconnaître un client
+#     (« M. Rouxel », « les Gaudin », « SCI Les Tilleuls » = « les Tilleuls »)
+#   reserves_remplacement : réserves levées quand la note établit le remplacement de l'ouvrage
+#     (chacune doit figurer mot pour mot dans les réserves d'une règle ci-dessus : un test le vérifie)
+#   types : mot ou abréviation → type d'ouvrage, lu dans la note ET dans la désignation du produit.
+#     Abréviations prises dans l'onglet « tarifs perso » du suivi des devis de Bruno
+#     (PF-PVC = porte-fenêtre, PE-ALU = porte d'entrée, VR-ELEC = volet roulant, VB-BOIS = volet battant).
+#   materiaux : mots qui désignent un matériau dans la référence ou la désignation d'un produit
+#   marques : mot cité dans la note → fournisseurs dont les produits restent seuls candidats
+[notes]
+titres = ["m", "m.", "mr", "monsieur", "mme", "madame", "mlle", "les", "des", "chez", "famille", "sci"]
+reserves_remplacement = [
+    "La règle vise le remplacement de fenêtres existantes : à confirmer pour ce chantier.",
+    "La règle vise le remplacement de baies existantes : à confirmer pour ce chantier.",
+]
+
+# Forme que le catalogue n'a pas : le lien reste à valider.
+formes_speciales = ["cintrée", "cintré", "arrondie", "oeil-de-boeuf", "trapèze"]
+
+# Mots qui disent le remplacement (oui) ou une pose neuve (non). Sans l'un d'eux, le LLM n'est pas cru.
+[notes.remplacement]
+oui = ["remplace", "remplacement", "dépose", "rénovation"]
+non = ["neuf", "neuve", "création", "construction neuve"]
+
+[notes.types]
+"porte-fenêtre" = "porte-fenêtre"
+"pf" = "porte-fenêtre"
+"porte d'entrée" = "porte d'entrée"
+"pe" = "porte d'entrée"
+"fenêtre" = "fenêtre"
+"fenetre" = "fenêtre"
+"fen" = "fenêtre"
+"baie" = "baie"
+"volet roulant" = "volet roulant"
+"vr" = "volet roulant"
+"volet battant" = "volet battant"
+"vb" = "volet battant"
+
+[notes.materiaux]
+alu = ["alu", "aluminium"]
+pvc = ["pvc"]
+bois = ["bois", "chêne", "mélèze"]
+
+[notes.marques]
+"somfy" = ["Somfy / Bubendorff"]
+"bubendorff" = ["Bubendorff", "Somfy / Bubendorff"]
+"k-line" = ["K-Line"]
+"kline" = ["K-Line"]
+"deceuninck" = ["Deceuninck"]
+"millet" = ["Millet Portes & Fenêtres"]
+
 # Appels au LLM (Groq, offre gratuite : 10 requêtes/minute, 100/jour, 8 000 tokens/minute).
 #   requetes_par_minute, tokens_par_minute : limites sur les 60 dernières secondes ; un appel
 #     part tout de suite tant qu'elles ne sont pas atteintes, attend seulement sinon

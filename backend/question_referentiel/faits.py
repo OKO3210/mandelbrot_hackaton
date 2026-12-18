@@ -11,6 +11,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
+from .modeles import Chantier
 from .regles import normaliser
 
 LIBELLE_USAGE = {"habitation": "habitation", "professionnel": "local professionnel"}
@@ -124,6 +125,30 @@ def resoudre_contexte(
             faits_age = [f"{NOM_DU_LIEU[usage]} {etat}"]
 
     faits = faits_age + ([LIBELLE_USAGE[usage]] if usage else [])
+    return Contexte(logement_plus_de_2_ans=logement, usage=usage, faits=faits, conflits=conflits)
+
+
+def avec_chantier(contexte: Contexte, chantier: Chantier, au: date) -> Contexte:
+    """Complète avec la note de chantier du client. Ce que dit la question prime ; si elle contredit
+    la note, on demande. Ce que la note ne dit pas reste inconnu."""
+    faits, conflits = list(contexte.faits), list(contexte.conflits)
+    logement, usage = contexte.logement_plus_de_2_ans, contexte.usage
+    if chantier.usage:
+        if usage is None:
+            usage = chantier.usage
+            faits.append(f"{LIBELLE_USAGE[usage]} ({chantier.note})")
+        elif usage != chantier.usage:
+            conflits.append(f"La question indique « {LIBELLE_USAGE[usage]} », la note {chantier.note} "
+                            f"« {LIBELLE_USAGE[chantier.usage]} » : lequel retenir ?")
+    if chantier.annee:
+        selon_note = selon_ecart(au.year - chantier.annee)
+        fait = f"{chantier.logement or NOM_DU_LIEU[usage]} de {chantier.annee} ({chantier.note})"
+        if logement is None:
+            logement = selon_note
+            faits.insert(0, fait)
+        elif selon_note is not None and logement != selon_note:
+            conflits.append(f"La question et la note ({fait}) ne disent pas la même chose de l'âge du "
+                            "logement : lequel retenir ?")
     return Contexte(logement_plus_de_2_ans=logement, usage=usage, faits=faits, conflits=conflits)
 
 

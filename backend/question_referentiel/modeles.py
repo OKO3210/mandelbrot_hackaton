@@ -67,6 +67,50 @@ class Accord(Noeud):
     note: str | None = None
 
 
+# --- Notes de chantier ----------------------------------------------------------------------
+
+TypeEntite = Literal["CLIENT", "OUVRAGE", "MATERIAU", "COTES", "QUANTITE", "ANNEE_LOGEMENT", "USAGE", "REMPLACEMENT"]
+
+
+class Entite(BaseModel):
+    """Entité nommée d'une note : son type (liste fermée), le passage exact et la valeur retenue."""
+
+    type: TypeEntite
+    passage: str
+    valeur: str | int | bool
+
+
+class OuvrageReleve(Noeud):
+    """Ouvrage noté pendant la visite. Une valeur absente ou incertaine reste vide, jamais complétée.
+    produits : candidats du référentiel (entity linking) ; plusieurs = confiance « a_valider »."""
+
+    RELATIONS = frozenset({"produits", "confiance"})
+
+    passage: str
+    ouvrage: str
+    quantite: int | None = None
+    materiau: str | None = None
+    cotes: str | None = None
+    remplacement: bool | None = None
+    remplacement_passage: str | None = None
+    incertitudes: list[str] = []
+    produits: list[str] = []
+    confiance: Literal["unique", "a_valider"] | None = None
+    motif: str | None = None       # pourquoi aucun produit n'est rattaché
+
+
+class Chantier(Noeud):
+    RELATIONS = frozenset({"client", "ouvrages"})
+
+    note: str                      # nom du fichier, cité en source
+    client: str | None = None
+    annee: int | None = None
+    logement: str | None = None    # mot qui porte l'année : « maison » dans « maison 1978 »
+    usage: Literal["habitation", "professionnel"] | None = None
+    ouvrages: list[OuvrageReleve] = []
+    incertitudes: list[str] = []
+
+
 # --- Résultats des règles métier ------------------------------------------------------------
 
 class DecisionTva(BaseModel):
@@ -101,11 +145,13 @@ Statut = Literal["repondu", "precision_requise", "donnee_manquante", "non_trouve
 
 
 class Referentiel(BaseModel):
-    """Le référentiel tel que lu dans le graphe : 14 produits, 9 règles, 5 accords."""
+    """Le référentiel tel que lu dans le graphe : 14 produits, 9 règles, 5 accords, et les chantiers
+    relevés dans les notes."""
 
     produits: list[Produit]
     regles: list[Regle]
     accords: list[Accord]
+    chantiers: list[Chantier] = []
 
 
 class Source(BaseModel):

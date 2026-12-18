@@ -10,12 +10,15 @@ import json
 from datetime import date
 
 from .excel import ONGLET_ACCORDS, ONGLET_PRODUITS, ONGLET_REGLES, fournisseurs
-from .faits import date_demandee, resoudre_contexte
-from .modeles import EtatAccord, Produit, QuestionRequete, Referentiel, Regle, ResultatOutil, Source
+from .faits import avec_chantier, date_demandee, present, resoudre_contexte
+from .modeles import (Chantier, EtatAccord, OuvrageReleve, Produit, QuestionRequete, Referentiel, Regle,
+                      ResultatOutil, Source)
+from .notes import nom_client, trouver_chantier
 from .recherche import RechercheProduit
 from .regles import accords_du_fournisseur, etat_accords, nombre_fr, pourcent, tva_pour_candidats
 
 NOM_OUTIL = "interroger_referentiel"
+ONGLET_NOTES = "Notes de chantier"
 SUJETS = ["tva", "accord", "produit", "regle"]
 QUESTIONS_PRECISION = {
     "logement_plus_de_2_ans": "Le bâtiment est-il achevé depuis plus de 2 ans ?",
@@ -46,6 +49,8 @@ def definition(referentiel: Referentiel) -> dict:
                                    items={"type": "string"}),
             "usage": facultatif("string", "Mot de la question qui dit l'usage, recopié tel quel : maison, "
                                           "appartement, logement, local professionnel…"),
+            "client": facultatif("string", "Pour tva : nom du client recopié de la question tel quel, par exemple "
+                                           "« les Gaudin » ou « Mme Pasquier » ; null si aucun client n'est nommé."),
             "fournisseur": facultatif("string", "Nom du fournisseur recopié de la question ; vide pour tous les accords."),
             "date": facultatif("string", "Passage exact de la question qui donne la date demandée pour un accord, "
                                          "par exemple « le 15 janvier »."),
@@ -109,6 +114,38 @@ def produit_manquant(sujet: str) -> ResultatOutil:
     return ResultatOutil(sujet=sujet, statut="precision_requise", phrase="De quel produit s'agit-il ?")
 
 
+# --- Notes de chantier ----------------------------------------------------------------------
+
+def source_note(chantier: Chantier) -> Source:
+    return Source(reference=chantier.note, onglet=ONGLET_NOTES, origine=f"Chantier {chantier.client}")
+
+
+def sans_ouvrage(chantier: Chantier, description: str) -> ResultatOutil:
+    """Aucun ouvrage du chantier n'est rattaché à un produit trouvé : pas de taux, on le dit."""
+    sans_produit = [f"« {o.passage} »" for o in chantier.ouvrages if not o.produits]
+    detail = f" Sans produit correspondant dans le référentiel : {', '.join(sans_produit)}." if sans_produit else ""
+    return ResultatOutil(
+        sujet="tva", statut="non_trouve",
+        phrase=f"Aucun ouvrage relevé chez {chantier.client} ({chantier.note}) ne correspond à un produit "
+               f"du référentiel pour « {description} ».{detail}",
+        sources=[source_note(chantier)],
+    )
+
+
+def remplacement_selon_la_note(reserves: list[str], ouvrages: list[OuvrageReleve],
+                               correspondances: dict) -> tuple[list[str], str]:
+    """Remplacement établi par la note pour chaque ouvrage visé : la réserve correspondante disparaît.
+    Sinon elle reste, et la réponse dit pour quel ouvrage la note ne le précise pas."""
+    a_lever = set(correspondances["notes"]["reserves_remplacement"]) & set(reserves)
+    if not ouvrages or not a_lever:
+        return reserves, ""
+    if all(o.remplacement is True for o in ouvrages):
+        passages = ", ".join(f"« {o.remplacement_passage} »" for o in ouvrages)
+        return [r for r in reserves if r not in a_lever], f" Remplacement établi par la note : {passages}."
+    flous = ", ".join(f"« {o.passage} »" for o in ouvrages if o.remplacement is not True)
+    return reserves, f" La note ne précise pas le remplacement pour {flous}."
+
+
 # --- TVA ------------------------------------------------------------------------------------
 
 def demande_tva(demande: dict, referentiel: Referentiel, recherche: RechercheProduit,
@@ -116,7 +153,22 @@ def demande_tva(demande: dict, referentiel: Referentiel, recherche: RecherchePro
     description = texte(demande, "produit")
     if not description:
         return produit_manquant("tva")
+    client = texte(demande, "client")
+    chantier = None
+    # Le nom, sans titre (« les », « Mme »), doit figurer dans la question : un client inventé est ignoré.
+    if client and present(nom_client(client, correspondances), requete.question):
+        chantier = trouver_chantier(client, referentiel.chantiers, correspondances)
+        if chantier is None:
+            return ResultatOutil(sujet="tva", statut="non_trouve",
+                                 phrase=f"Aucune note de chantier pour le client « {client} » : "
+                                        "je ne peux pas savoir de quel chantier il s'agit.")
     produits = trouver_produits(description, referentiel, recherche)
+    ouvrages = []
+    if chantier is not None:                                  # seuls les produits rattachés à ses ouvrages
+        ouvrages = [o for o in chantier.ouvrages if {p.ref for p in produits} & set(o.produits)]
+        if not ouvrages:
+            return sans_ouvrage(chantier, description)
+        produits = [p for p in produits if any(p.ref in o.produits for o in ouvrages)]
     if not produits:
         return ResultatOutil(sujet="tva", statut="non_trouve",
                              phrase=f"Aucun produit du référentiel ne correspond à « {description} ».")
@@ -126,6 +178,8 @@ def demande_tva(demande: dict, referentiel: Referentiel, recherche: RecherchePro
         requete_logement=requete.logement_plus_de_2_ans, requete_usage=requete.usage,
         au=au, correspondances=correspondances,
     )
+    if chantier is not None:
+        contexte = avec_chantier(contexte, chantier, au)
     if contexte.conflits:
         return ResultatOutil(sujet="tva", statut="precision_requise", phrase=" ".join(contexte.conflits))
 
@@ -133,18 +187,22 @@ def demande_tva(demande: dict, referentiel: Referentiel, recherche: RecherchePro
                                   contexte.usage, correspondances)
     refs = liste_fr(decision.produits)
     faits = phrase_faits(contexte.faits)
+    notes = [source_note(chantier)] if chantier else []
     if decision.statut == "repondu":
         regle = next(r for r in referentiel.regles if r.code == decision.regle)
+        reserves, remplacement = remplacement_selon_la_note(decision.reserves, ouvrages, correspondances)
         return ResultatOutil(
             sujet="tva", statut="repondu",
             phrase=f"TVA à {pourcent(decision.taux_tva)} pour {refs} (règle {decision.regle}). "
-                   f"{decision.motif.replace('<=', '≤')}.{faits}",
-            sources=[source_regle(regle), *map(source_produit, produits)],
-            reserves=decision.reserves,
+                   f"{decision.motif.replace('<=', '≤')}.{faits}{remplacement}",
+            sources=[source_regle(regle), *map(source_produit, produits), *notes],
+            reserves=reserves,
         )
     if decision.statut == "donnee_manquante":
         return ResultatOutil(sujet="tva", statut="donnee_manquante", phrase=f"{decision.motif}{faits}",
-                             sources=list(map(source_produit, produits)))
+                             sources=[*map(source_produit, produits), *notes])
+    if chantier is not None and chantier.annee is None and "logement_plus_de_2_ans" in decision.precisions:
+        faits = f" La note {chantier.note} ne donne pas l'âge du logement.{faits}"
     if decision.precisions == ["produit"]:
         return ResultatOutil(
             sujet="tva", statut="precision_requise",
